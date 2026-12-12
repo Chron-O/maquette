@@ -2,7 +2,7 @@
 // Settling a reading works on the test data only.
 
 use crate::home::badge;
-use crate::test_data::{Event, FINISH_READERS, Format, Issue, LIVE_SECONDS, Reader, Reading, Runner, format_clock, format_clock_seconds, format_time, missed_control};
+use crate::test_data::{Course, Event, FINISH_READERS, Format, Issue, LIVE_SECONDS, Reader, Reading, Runner, format_clock, format_clock_seconds, format_time, missed_control};
 use crate::{ActiveFilter, App, FilterChoice, FilterGroup, Live, LiveCandidate, LiveCount, LiveFilter, LiveLast, LiveListRow, LiveProblem, LiveRow, LiveSplit, LiveStop, LiveSummary, model};
 use slint::{ComponentHandle, SharedString};
 
@@ -90,7 +90,7 @@ pub fn last_reading(event: &Event, readers: &[Reader], clock: u32, by_course: bo
         name: event.reading_name(reading).into(),
         club: reading.runner.map_or(SharedString::new(), |i| event.runners[i].club.into()),
         category: category(event, reading).into(),
-        tone: reading.runner.map_or(-1, |_| reading.course as i32),
+        tone: reading.runner.map_or(-1, |_| course.tone()),
         time: time.into(),
         place: place.into(),
         age: age(since).into(),
@@ -230,7 +230,7 @@ impl LiveState {
             family: family.into(),
             first: first.into(),
             category: category(event, reading).into(),
-            tone: reading.runner.map_or(-1, |_| reading.course as i32),
+            tone: reading.runner.map_or(-1, |_| event.courses[reading.course].tone()),
             time: time.into(),
             place: place.into(),
             clock: format_clock_seconds(reading.at).into(),
@@ -256,7 +256,7 @@ impl LiveState {
                 runner: index as i32,
                 name: runner.name().into(),
                 detail: detail.into(),
-                tone: runner.runs.first().map_or(-1, |r| r.course as i32),
+                tone: runner.runs.first().map_or(-1, |r| event.courses[r.course].tone()),
             }
         };
         let mut indexes: Vec<usize> = (0..event.runners.len()).collect();
@@ -315,7 +315,7 @@ impl LiveState {
             _ => SharedString::new(),
         });
         let course = event.courses.get(course_index);
-        page.set_detail_tone(if runner.is_some() { course_index as i32 } else { -1 });
+        page.set_detail_tone(course.filter(|_| runner.is_some()).map_or(-1, Course::tone));
         page.set_detail_course(match (course, runner) {
             (Some(course), Some(runner)) => format!("{} · {}", course.name, runner.category).into(),
             (Some(course), None) => format!("{} reconnu", course.name).into(),
@@ -428,9 +428,9 @@ impl LiveState {
         let runners = &event.runners;
         let readers = &readers[..readers.len().min(FINISH_READERS)];
         let mut course_filters = vec![LiveFilter { label: "Tous".into(), tone: -1, detail: SharedString::new() }];
-        course_filters.extend(event.courses.iter().enumerate().map(|(i, c)| LiveFilter {
+        course_filters.extend(event.courses.iter().map(|c| LiveFilter {
             label: c.name.replace("Circuit ", "").into(),
-            tone: i as i32,
+            tone: c.tone(),
             detail: SharedString::new(),
         }));
         page.set_course_filters(model(course_filters));
@@ -441,7 +441,7 @@ impl LiveState {
         page.set_active_reader(self.reader as i32);
 
         // The same filters, in the Filtres button and its bubble.
-        let courses: Vec<(String, i32)> = event.courses.iter().enumerate().map(|(i, c)| (c.name.clone(), i as i32)).collect();
+        let courses: Vec<(String, i32)> = event.courses.iter().map(|c| (c.name.clone(), c.tone())).collect();
         let reader_names: Vec<(String, i32)> = readers.iter().map(|r| (r.name.clone(), -1)).collect();
         let to_handle = vec![("À traiter".to_string(), -1)];
         let chosen = [self.course.checked_sub(1), self.reader.checked_sub(1), self.to_handle_only.then_some(0)];

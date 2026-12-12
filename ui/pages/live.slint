@@ -3,6 +3,7 @@
 // prototype, it is a drawer: its bar stays at the bottom of every tab, and it rises over them.
 
 import { Theme } from "../theme.slint";
+import { CourseChip } from "../course-colors.slint";
 import { LayoutMode, Navigation } from "../navigation.slint";
 import { InputField } from "../components/field.slint";
 import { Icons } from "../components/icons.slint";
@@ -12,7 +13,7 @@ import { MoreButton, PrimaryButton, SecondaryButton, RowButton } from "../compon
 import { StatusBadge, StatusBlock } from "../components/status.slint";
 import { Badge, BadgeKind, Home, ToHandleButton } from "home.slint";
 import { ActiveFilter, BottomDetail, FilterButton, FilterGroup, FiltersContent, Sheet, SideDetail, Unfold } from "../components/zones.slint";
-import { AlertPill, BubbleFrame, BubbleLabel, Courses, CourseChip, HighlightChip, MenuItem, RowLine, SearchToggle, SmallText } from "courses.slint";
+import { AlertPill, BubbleFrame, BubbleLabel, Courses, HighlightChip, MenuItem, RowLine, SearchToggle, SmallText } from "courses.slint";
 import { CategoryCell, Cell, NameCell } from "participants.slint";
 
 export struct LiveRow {

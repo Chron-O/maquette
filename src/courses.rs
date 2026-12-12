@@ -112,8 +112,8 @@ fn trace(event: &Event, course: &Course) -> String {
     commands + &format!(" L{} {}", FINISH.0, FINISH.1)
 }
 
-fn traced(event: &Event, course: &Course, tone: usize) -> TracedCourse {
-    TracedCourse { trace: trace(event, course).into(), tone: tone as i32 }
+fn traced(event: &Event, course: &Course) -> TracedCourse {
+    TracedCourse { trace: trace(event, course).into(), tone: course.tone() }
 }
 
 impl CoursesState {
@@ -255,6 +255,7 @@ impl CoursesState {
                 .map(|(i, c)| CourseItem {
                     index: i as i32,
                     name: c.name.clone().into(),
+                    tone: c.tone(),
                     summary: format!("{} · {}", plural(c.controls.len(), "poste"), c.categories).into(),
                     trace: trace(event, c).into(),
                 })
@@ -267,6 +268,7 @@ impl CoursesState {
             _ => (-1, None),
         };
         courses.set_active_course(active);
+        courses.set_course_tone(selected_course.map_or(-1, Course::tone));
         courses.set_course_selected(selected_course.is_some());
         courses.set_zone_title(if selected_course.is_some() { "Tous les circuits" } else { "Tous les postes" }.into());
         let count = event.controls.len();
@@ -300,8 +302,7 @@ impl CoursesState {
             event
                 .courses
                 .iter()
-                .enumerate()
-                .map(|(i, c)| ColumnTitle { name: c.name.clone().into(), tone: i as i32 })
+                .map(|c| ColumnTitle { name: c.name.clone().into(), tone: c.tone() })
                 .collect(),
         ));
         courses.set_sort_column(match self.sort {
@@ -338,7 +339,7 @@ impl CoursesState {
                     let missing = self.control.is_some_and(|code| !c.controls.contains(&code));
                     CourseLine {
                         name: c.name.clone().into(),
-                        tone: i as i32,
+                        tone: c.tone(),
                         count: plural(c.controls.len(), "poste").into(),
                         dimmed: missing || (self.highlight > 0 && self.highlight - 1 != i),
                         ordered: c.format == Format::Imposed,
@@ -371,7 +372,7 @@ impl CoursesState {
                         self.control.is_some_and(|code| c.controls.contains(&code))
                     }
                 })
-                .map(|(i, c)| traced(event, c, i))
+                .map(|(_, c)| traced(event, c))
                 .filter(|t| !t.trace.is_empty())
                 .collect(),
         ));
@@ -422,12 +423,12 @@ impl CoursesState {
             courses.set_detail_courses(model(
                 using
                     .iter()
-                    .map(|(tone, c)| {
+                    .map(|(_, c)| {
                         let n = c.controls.iter().position(|x| *x == code).unwrap_or(0);
                         let ordered = c.format == Format::Imposed;
                         DetailCourse {
                             name: c.name.clone().into(),
-                            tone: *tone as i32,
+                            tone: c.tone(),
                             ordered,
                             rank: if ordered { rank_text(n).into() } else { "libre".into() },
                             // Empty: the start or the finish, drawn with its symbol.
@@ -495,7 +496,7 @@ impl CoursesState {
                             .iter()
                             .enumerate()
                             .filter(|(i, c)| self.show_others && *i != index && c.controls.contains(code))
-                            .map(|(i, _)| i as i32)
+                            .map(|(_, c)| c.tone())
                             .collect(),
                     ),
                 })
@@ -522,7 +523,7 @@ impl CoursesState {
                 .iter()
                 .enumerate()
                 .filter(|(i, _)| self.show_others && *i != index)
-                .map(|(i, c)| traced(event, c, i))
+                .map(|(_, c)| traced(event, c))
                 .filter(|t| !t.trace.is_empty())
                 .collect(),
         ));
@@ -581,12 +582,12 @@ impl CoursesState {
                     .iter()
                     .enumerate()
                     .filter(|(i, _)| *i != index)
-                    .filter_map(|(i, c)| c.controls.iter().position(|x| *x == code).map(|n| (i, c, n)))
-                    .map(|(i, c, n)| {
+                    .filter_map(|(_, c)| c.controls.iter().position(|x| *x == code).map(|n| (c, n)))
+                    .map(|(c, n)| {
                         let ordered = c.format == Format::Imposed;
                         DetailCourse {
                             name: c.name.clone().into(),
-                            tone: i as i32,
+                            tone: c.tone(),
                             ordered,
                             rank: if ordered { format!("{} poste", rank_text(n)).into() } else { "libre".into() },
                             before: SharedString::new(),
