@@ -4,6 +4,7 @@
 use crate::home::badge;
 use crate::test_data::{CardPlace, CardState, Generated, Kind, Label, LoanCard};
 use crate::{ActiveFilter, App, FilterChoice, FilterGroup, CardAction, CardEntry, CardParkItem, CardRow, Cards, LiveFilter, OverdueCard, model, StatBlock};
+use crate::visits::Report;
 use slint::{ComponentHandle, SharedString};
 
 // The states, then where a card is out (puces-pret-parc.md § 12): the same words as the band.
@@ -24,9 +25,7 @@ pub struct CardsState {
     search: String,
     selected: Option<u32>,
     to_confirm: Option<CardState>,
-    last_read: Option<u32>,
-    unknown_read: Option<u32>,   // a card in none of the parks: the tile asks what to do
-    reads: u32,
+    unknown_cards: Vec<u32>,   // read, but in none of the parks: each has its row until someone settles it
 }
 
 fn state_label(state: CardState) -> Label {
@@ -141,19 +140,35 @@ impl CardsState {
         self.to_confirm = None;
     }
 
-    // A card put on the reader: its detail opens and its row is selected (encart-lecture.md § 5).
-    // Every other read, the Démo panel puts an unknown card: the tile asks its question
-    // (encart-lecture.md § 5, § 9), and nothing else changes.
-    pub fn read(&mut self, data: &mut Generated) {
-        self.reads += 1;
-        if self.reads.is_multiple_of(2) {
-            self.unknown_read = Some(data.read_unknown_card());
-            return;
-        }
-        if let Some(number) = data.read_loan_card() {
+    // A card of the club has been read: its detail opens and its row is selected.
+    pub fn read(&mut self, data: &mut Generated) -> Report {
+        let Some(number) = data.read_loan_card() else { return Report::default() };
+        self.open_card(data, number);
+        data.card(number).map_or(Report::default(), |card| Report {
+            unknown: false,
+            code: number.to_string(),
+            identity: card.kind.into(),
+            verdict: format!("{} · {}", state_label(card.state).word, place_text(&card.place).0),
+        })
+    }
+
+    // A card that is in none of the parks: its question is asked in its own row, at the top of the
+    // table, and nothing else changes (VIEW-009 R4).
+    pub fn read_unknown(&mut self, data: &mut Generated) -> Report {
+        let number = data.read_unknown_card();
+        self.unknown_cards.push(number);
+        Report { unknown: true, code: number.to_string(), identity: String::new(), verdict: "Puce inconnue".into() }
+    }
+
+    pub fn ignore_card(&mut self, number: u32) {
+        self.unknown_cards.retain(|n| *n != number);
+    }
+
+    pub fn add_card(&mut self, data: &mut Generated, number: u32, park: usize) {
+        if self.unknown_cards.contains(&number) {
+            self.ignore_card(number);
+            data.add_card(park, number);
             self.open_card(data, number);
-            self.last_read = Some(number);
-            self.unknown_read = None;
         }
     }
 
@@ -310,31 +325,8 @@ impl CardsState {
                 .collect(),
         ));
 
-        self.show_reading(&page, data);
+        page.set_unknown_cards(model(self.unknown_cards.iter().map(|n| *n as i32).collect()));
         self.show_detail(&page, data);
-    }
-
-    // Three lines (encart-lecture.md § 8): the number, the card, its state and where it is.
-    fn show_reading(&self, page: &Cards, data: Option<&Generated>) {
-        page.set_read_unknown(self.unknown_read.is_some());
-        if let Some(number) = self.unknown_read {
-            page.set_has_reading(true);
-            page.set_read_code(number.to_string().into());
-            page.set_read_identity("Dans aucun parc du club".into());
-            page.set_read_verdict("Inconnue".into());
-            return;
-        }
-        let found = self.last_read.and_then(|number| {
-            let data = data?;
-            let card = data.card(number)?;
-            let park = data.card_parks.iter().find(|p| p.cards.iter().any(|c| c.number == number))?;
-            Some((card, park.name))
-        });
-        page.set_has_reading(found.is_some());
-        let Some((card, park)) = found else { return };
-        page.set_read_code(card.number.to_string().into());
-        page.set_read_identity(format!("{} · {park}", card.kind).into());
-        page.set_read_verdict(format!("{} · {}", state_label(card.state).word, place_text(&card.place).0).into());
     }
 
     fn show_detail(&self, page: &Cards, data: Option<&Generated>) {

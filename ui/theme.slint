@@ -136,7 +136,7 @@ export global Theme {
         outline: dark ? #FFE066 : #FFE07A,
     };
     out property <StateFamily> problem: {
-        badge-text: dark ? #FF6B5E : #D92D20,
+        badge-text: dark ? #FF6B5E : #C22418,   // darker than #D92D20, hard to read on the pale red (Robin, 13/12)
         badge-background: dark ? surface : #FDE4E1,
         block-text: dark ? #FF6B5E : #A3170D,
         block-background: dark ? surface : #FFCBC4,
@@ -257,7 +257,6 @@ export global Theme {
     // "Tous les postes" in the course list: three controls on a pale purple card.
     out property <length> mini-control: 12px;
     out property <color> rank-text: #163628;
-    out property <color> control-selected: dark ? #24352B : #FDF3FB;
     out property <color> toggle-off: dark ? #2C4034 : #C9D6CE;
     out property <color> toggle-knob: #FFFFFF;
     out property <length> tag-height: 24px;
@@ -296,50 +295,67 @@ export global Theme {
     out property <length> bubble-extra: 24px;   // a bubble is at least its button plus this
     out property <color> column-title-hover: dark ? #1F2F26 : #F0F5F1;   // charte-ui.md, Tableaux
     out property <length> station-size: 34px;
-    out property <color> row-selected: dark ? #24352B : #E3EEE6;
-    // Reader tile (encart-lecture.md § 2, 3, 11): one dark green tile wherever a reader is shown.
+    // The selected row keeps its tint and gets the outline of a field being edited (Robin, 13/12).
+    out property <color> row-selected-outline: field-editing-outline;
+    out property <length> row-selected-radius: 8px;
+    out property <length> row-selected-last-radius: 14px;   // the last row follows the corners of its card
+    out property <length> row-selected-inset: 3px;
+    // Reader tile (Robin, 13/12): two zones, the reader at the top, the card at the foot with its bar.
+    out property <color> reader-background: header;
+    out property <color> reader-zone-background: dark ? #FFFFFF0A : #00000038;
+    out property <color> reader-none-background: inactive.block-background;   // no reader is there
+    out property <color> reader-none-zone-background: #00000010;
+    out property <color> reader-none-text: inactive.block-text;
     out property <color> reader-ring: #7EE0A6;
     out property <color> reader-detail: #9FD9B8;
-    out property <color> reader-unknown: #E8B931;   // amber: "à ranger", neither error nor success
+    out property <color> reader-unknown: #E8B931;   // amber: neither an error nor a success
     out property <color> reader-error: #FF6B5E;
-    out property <color> reader-error-background: #2A1B1A;   // prototype: .tile with a problem
-    out property <length> reader-icon: 40px;
-    out property <length> reader-code-small-size: 28px;
-    // Fixed height in every state: the result zone and one button row are always kept.
-    out property <length> reader-zone-height: 56px;   // the medium format: two lines, or a row of buttons
-    out property <length> reader-padding: 14px;   // prototype: .tile padding 11px 14px
-    out property <duration> reader-shift-duration: reduced-motion ? 0ms : 350ms;
-    // Reader ready (prototype: .tile, .wave): a ring leaving the two others.
+    out property <color> reader-error-background: #2A1B1A;
+    out property <color> reader-stations: #F59A4C;   // the target and the bar of a reader of stations
+    out property <color> reader-outline: header-outline;
+    out property <color> reader-shadow: dark ? transparent : #16362866;
+    out property <color> bar-reader-background: dark ? #24352B : #324E42;
+    out property <length> reader-outline-width: dark ? 1px : 0px;
+    out property <length> reader-error-outline-width: 3px;   // around an unplugged reader, and only then
+    out property <length> reader-shadow-blur: 24px;
+    out property <length> reader-icon: 44px;
+    out property <length> reader-compact-icon: 34px;
+    out property <length> reader-icon-gap: 12px;
+    out property <length> reader-padding-x: 14px;
+    out property <length> reader-padding-y: 10px;
+    out property <length> reader-compact-padding-y: 9px;
+    out property <length> reader-compact-lines-height: 40px;   // the two lines, even without a reader to name
+    out property <length> reader-line-gap: 2px;
+    out property <length> reader-zone-height: 76px;
+    out property <length> reader-zone-padding: 16px;
+    out property <length> reader-code: 24px;
+    out property <length> reader-bar-height: 6px;
+    out property <length> reader-bar-bottom: 11px;
+    out property <length> reader-bar-room: 24px;
+    out property <length> reader-compact-bar-height: 5px;
+    out property <length> reader-compact-bar-bottom: 9px;
+    out property <length> reader-compact-bar-room: 19px;
+    out property <float> reader-track-opacity: 0.22;
+    out property <length> reader-pin: 13px;
+    out property <float> reader-pin-off-opacity: 0.55;   // not pinned: faint, still findable
+    out property <length> bar-reader-icon: 18px;
+    out property <length> bar-reader-height: 34px;
+    out property <length> bar-reader-radius: 8px;
+    out property <length> bar-reader-error-outline-width: 2px;
+    out property <length> bar-reader-bar-height: 3px;
+    out property <length> bar-reader-bar-bottom: 4px;
+    // The wave of a reader that waits for a card, as shares of the size of its target.
     out property <duration> reader-wave-period: 2400ms;
-    out property <duration> reader-reading-period: 900ms;   // reading: fast waves
-    out property <duration> reader-bar-period: 1200ms;      // reading: the bar along a compact reader
-    out property <length> reader-bar-height: 3px;
     out property <float> reader-wave-start: 0.6;
     out property <float> reader-wave-end: 1.5;
     out property <float> reader-wave-opacity: 0.8;
-    out property <float> reader-wave-stroke: 0.075;   // 3 px on a 40 px icon
-    // Light: a clear shadow all around, no outline. Dark: a shadow does not show, so a light green outline.
-    out property <length> reader-outline-width: dark ? 2px : 0px;
-    out property <length> reader-state-outline-width: 2px;   // reading (green), unknown (amber)
-    // A screen of stations: a thick orange outline (Robin, 11/11).
-    out property <length> reader-stations-outline-width: 4px;
-    out property <color> reader-stations-outline: primary-button;
-    out property <length> reader-shadow-blur: 24px;
-    out property <color> reader-shadow: dark ? transparent : #16362866;
-    out property <length> reader-compact-icon: 18px;
-    out property <length> reader-compact-shadow-blur: 10px;
-    out property <color> reader-raised-pill: dark ? #24352B : #163628;   // the bar readers on the light Direct
-    out property <length> reader-compact-radius: 8px;   // a small tile, not a pill
-    out property <length> reader-line-icon: 34px;   // prototype: compact tile
-    // Full tile a bit taller than the prototype's 11 px (Robin), compact as .tile compact.
-    out property <length> reader-padding-y: 14px;
-    out property <length> reader-compact-padding-x: 12px;   // prototype: compact .tile padding 9px 12px
-    out property <length> reader-compact-padding-y: 9px;
-    out property <length> reader-line-gap: 2px;
-    out property <length> reader-pin-icon: 13px;   // prototype: pin 12 px after the name
-    out property <length> reader-pin-hit: 10px;    // the pin is easier to hit than to see
-    out property <float> reader-pin-off-opacity: 0.55;   // not pinned: faint, still findable
+    out property <float> reader-wave-stroke: 0.075;
     out property <float> reader-cross-stroke: 0.077;   // the stroke across an unplugged target: 4 on 52
+    // The bar slides to each block read, in the time the last block took, within these two bounds.
+    out property <duration> reading-slide-duration: reduced-motion ? 0ms : 600ms;
+    out property <duration> reading-slide-longest: reduced-motion ? 0ms : 2000ms;
+    // How long the last card stays once taken off. Not a motion: the same with reduced motion.
+    out property <duration> reader-hold: 2500ms;
     out property <length> participant-state-width: 120px;
     out property <length> participant-name-width: 160px;
     out property <length> participant-club-width: 100px;

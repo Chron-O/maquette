@@ -4,10 +4,11 @@
 
 import { Theme } from "../theme.slint";
 import { LayoutMode, Navigation } from "../navigation.slint";
+import { SelectedOutline } from "../components/card.slint";
 import { InputField } from "../components/field.slint";
 import { Icons } from "../components/icons.slint";
 import { LiveDot } from "../components/dot.slint";
-import { BarReader, ReaderMode, ReaderTile, Readers } from "../components/reader-tile.slint";
+import { BarReader, ReaderInfo, ReaderTile, Readers } from "../components/reader-tile.slint";
 import { MoreButton, PrimaryButton, SecondaryButton, RowButton } from "../components/buttons.slint";
 import { StatusBadge, StatusBlock } from "../components/status.slint";
 import { Badge, BadgeKind, Home, ToHandleButton } from "home.slint";
@@ -163,9 +164,6 @@ export global Live {
 
     // A row to settle is pale yellow, a PM pale red (charte, familles d'états).
     public pure function row-tint(row: LiveRow) -> color {
-        if row.selected {
-            return Theme.row-selected;
-        }
         if row.to-handle {
             return Theme.row-to-check;
         }
@@ -406,6 +404,7 @@ component LiveTable {
                             if root.wide: RowCell { width: Theme.live-clock-width; Cell { text: row.clock; color: Theme.text-secondary; } }
                             RowEnd { width: root.action-width; entry: row; light: !root.wide; }
                         }
+                        if row.selected: SelectedOutline { last: n == Live.rows.length - 1; }
                     }
                 }
             }
@@ -486,6 +485,7 @@ component LiveList {
                     }
                     if row.action == "": RowMenuButton { index: row.index; }
                 }
+                if row.selected: SelectedOutline { last: n == Live.rows.length - 1; }
             }
         }
     }
@@ -1661,7 +1661,7 @@ component WideBarLine inherits HorizontalLayout {
             padding-left: i > 0 ? Theme.space : 0px;
             VerticalLayout {
                 alignment: center;
-                BarReader { reader: reader; raised: true; }
+                BarReader { reader: reader; }
             }
         }
     }
@@ -1737,10 +1737,13 @@ export component LiveBar inherits Rectangle {
             if !root.open && !root.live && !root.has-alert && Readers.finish.length > 0: VerticalLayout {
                 alignment: center;
                 BarReader {
-                    raised: true;
-                    reader: Readers.finish[0];
-                    label: Readers.finish.length + (Readers.finish.length > 1 ? " lecteurs" : " lecteur");
-                    show-pin: false;
+                    property <ReaderInfo> first: Readers.finish[0];
+
+                    reader: {
+                        name: Readers.finish.length + (Readers.finish.length > 1 ? " lecteurs" : " lecteur"),
+                        mode: self.first.mode, progress: self.first.progress, state: self.first.state,
+                    };
+                    with-pin: false;
                 }
             }
             if root.open || !root.live: Rectangle { horizontal-stretch: 1; }
@@ -1776,15 +1779,12 @@ export component LiveBar inherits Rectangle {
                 HorizontalLayout {
                     vertical-stretch: 0;
                     spacing: Theme.space;
-                    // Equal shares of the width: a state word never widens one reader.
+                    // Equal shares of the width.
                     for reader in Readers.finish: BarReader {
-                        raised: true;
                         horizontal-stretch: 1;
                         preferred-width: 0px;
                         reader: reader;
-                        label: reader.name + " · " + (reader.mode == ReaderMode.unplugged ? "Débranché"
-                            : reader.mode == ReaderMode.reading ? "Lecture…" : "Prêt");
-                        show-pin: false;
+                        with-pin: false;
                     }
                 }
                 SmallReading { vertical-stretch: 1; }

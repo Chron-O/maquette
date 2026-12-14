@@ -2,6 +2,8 @@
 // devices and real events will provide. When it is off, the app has no data at all.
 // All names, clubs and card numbers are invented.
 
+use crate::visits::{Course as VisitCourse, Object, Phase, Report, Visit};
+
 #[derive(Clone, Copy, Default, PartialEq)]
 pub enum Kind {
     #[default]
@@ -456,20 +458,12 @@ const CHECK_WORDS: [&str; 4] = ["SAPIN", "CHÊNE", "BOULEAU", "ÉRABLE"];
 // What a reader is used for (prototype: USES); its name follows.
 pub const READER_USAGES: [&str; 4] = ["Arrivée", "Accueil", "Départ", "Boîtiers"];
 
-// What a reader is doing now.
-#[derive(Clone, Copy, PartialEq)]
-pub enum ReaderStatus {
-    Ready,
-    Reading,
-    Unplugged,
-}
-
 // The readers, in this order: the two finish readers of the event, the entry desk, a free one.
 pub const FINISH_READERS: usize = 2;
 pub const ENTRY_READER: usize = 2;
 pub const FREE_READER: usize = 3;
-// A card stays « being read » this long on its reader, and the last reading « live » this long.
-pub const READING_SECONDS: u32 = 2;
+const READERS: usize = 4;
+// The last reading stays « live » this long.
 pub const LIVE_SECONDS: u32 = 15;
 
 pub struct Generated {
@@ -477,6 +471,7 @@ pub struct Generated {
     pub upcoming: Vec<usize>,
     pub past: Vec<usize>,
     pub readers: Vec<Reader>,
+    pub visits: [Option<Visit>; READERS],   // what is on each reader
     pub runner_base: Vec<BaseRunner>,
     pub archive_date: String,
     pub archive_date_numeric: String,   // dd/mm/yyyy
@@ -1074,17 +1069,9 @@ fn new_card_parks(seed: u64, events: &mut [Event], past: &[usize], today: u32) -
 
     // Cards put on a reader that belong to no park: nothing is known about them yet.
     let unknown = (0..2)
-        .map(|i| LoanCard {
-            number: random.between(7_000_000, 7_999_999) + i,
-            kind: random.pick(&CARD_KINDS),
-            state: CardState::ToCheck,
-            state_since: short_date(today),
-            place: CardPlace::Park,
-            battery: None,
-            last_borrower: None,
-            loans: 0,
-            note: "",
-            history: vec![CardEntry { date: short_date(today), text: "Posée sur un lecteur, hors parc".into() }],
+        .map(|i| {
+            let number = random.between(7_000_000, 7_999_999) + i;
+            unidentified_card(number, random.pick(&CARD_KINDS), today)
         })
         .collect();
 
@@ -1093,6 +1080,22 @@ fn new_card_parks(seed: u64, events: &mut [Event], past: &[usize], today: u32) -
         CardPark { name: "Ligue AURA (prêt)", description: "Puces prêtées au club par la ligue.", cards: league },
         CardPark { name: "Non identifiées", description: "Puces posées sur un lecteur, sans parc connu.", cards: unknown },
     ]
+}
+
+// A card just put on a reader: nothing is known about it yet.
+fn unidentified_card(number: u32, kind: &'static str, today: u32) -> LoanCard {
+    LoanCard {
+        number,
+        kind,
+        state: CardState::ToCheck,
+        state_since: short_date(today),
+        place: CardPlace::Park,
+        battery: None,
+        last_borrower: None,
+        loans: 0,
+        note: "",
+        history: vec![CardEntry { date: short_date(today), text: "Posée sur un lecteur, hors parc".into() }],
+    }
 }
 
 const BASE_SEED: u64 = 0xBA5E;
@@ -1425,6 +1428,7 @@ impl Generated {
             upcoming,
             past,
             readers,
+            visits: Default::default(),
             runner_base,
             archive_date,
             archive_date_numeric,
@@ -1586,23 +1590,44 @@ impl Generated {
         }
     }
 
-    pub fn toggle_unplugged(&mut self, reader: usize) {
-        if let Some(reader) = self.readers.get_mut(reader) {
+    pub fn toggle_unplugged(&mut self, index: usize) {
+        if let Some(reader) = self.readers.get_mut(index) {
             reader.unplugged = !reader.unplugged;
+        }
+        self.take_off(index);
+    }
+
+    // A card or a station is put on a reader. Nothing happens on an unplugged one.
+    pub fn put_on(&mut self, reader: usize, object: Object, course: VisitCourse) {
+        if self.readers.get(reader).is_some_and(|r| !r.unplugged) {
+            self.visits[reader] = Some(Visit::new(object, course));
         }
     }
 
-    // A finish reader is reading the card just put on it, for a short while.
-    pub fn reader_status(&self, reader: usize) -> ReaderStatus {
-        if self.readers.get(reader).is_some_and(|r| r.unplugged) {
-            return ReaderStatus::Unplugged;
+    pub fn take_off(&mut self, reader: usize) {
+        if let Some(visit) = self.visits.get_mut(reader) {
+            *visit = None;
         }
-        let last = self.events[CURRENT_EVENT].readings.last();
-        if last.is_some_and(|r| r.reader == reader && self.clock_seconds.saturating_sub(r.at) < READING_SECONDS) {
-            ReaderStatus::Reading
-        } else {
-            ReaderStatus::Ready
+    }
+
+    // One step on every reader. Says whether something changed, and which readers have just read
+    // what is on them.
+    pub fn advance_readers(&mut self) -> (bool, Vec<usize>) {
+        let mut changed = false;
+        let mut read = Vec::new();
+        for (i, slot) in self.visits.iter_mut().enumerate() {
+            let Some(visit) = slot.as_mut() else { continue };
+            if !visit.advance() {
+                continue;
+            }
+            changed = true;
+            match visit.phase() {
+                Phase::Read => read.push(i),
+                Phase::Over => *slot = None,
+                _ => {}
+            }
         }
+        (changed, read)
     }
 
     // A card of the stock put on that reader: nothing changes, its detail opens.
@@ -1621,6 +1646,16 @@ impl Generated {
             if self.card(number).is_none() {
                 return number;
             }
+        }
+    }
+
+    // The unknown card joins a park: it is still to check, nothing is known about it.
+    pub fn add_card(&mut self, park: usize, number: u32) {
+        let kind = self.random.pick(&CARD_KINDS);
+        let card = unidentified_card(number, kind, self.today);
+        if let Some(park) = self.card_parks.get_mut(park) {
+            park.cards.push(card);
+            park.cards.sort_by_key(|c| c.number);
         }
     }
 
@@ -1731,12 +1766,51 @@ impl Generated {
         self.clock_seconds
     }
 
-    // One second of the race goes by; now and then, a card is read.
+    // One second of the race goes by; now and then, a card is put on a finish reader.
     pub fn tick(&mut self) {
         self.clock_seconds += 1;
         if self.clock_seconds >= self.next_reading {
-            self.read_card_now();
+            self.put_runner_card();
             self.next_reading = self.clock_seconds + self.random.between(4, 20);
+        }
+    }
+
+    // Most cards are read; some are taken off too early, a few are never read.
+    fn put_runner_card(&mut self) {
+        let free: Vec<usize> = (0..FINISH_READERS).filter(|i| !self.readers[*i].unplugged && self.visits[*i].is_none()).collect();
+        if free.is_empty() || self.racing() == 0 {
+            return;
+        }
+        let reader = self.random.pick(&free);
+        let course = match self.random.below(12) {
+            0 | 1 => VisitCourse::TakenOffEarly,
+            2 => VisitCourse::NeverRead,
+            _ => VisitCourse::Read,
+        };
+        self.put_on(reader, Object::RunnerCard, course);
+    }
+
+    // The card on a finish reader has just been read.
+    pub fn runner_card_read(&mut self, reader: usize) {
+        self.read_card_now(reader);
+        let event = &self.events[CURRENT_EVENT];
+        let Some(reading) = event.readings.last().filter(|r| r.reader == reader && r.at == self.clock_seconds) else {
+            self.take_off(reader);
+            return;
+        };
+        let report = Report {
+            unknown: reading.runner.is_none(),
+            code: reading.card.to_string(),
+            identity: reading.runner.map_or(String::new(), |i| event.runners[i].name()),
+            verdict: event.reading_label(reading).word,
+        };
+        self.report(reader, report);
+    }
+
+    // What the reader says of what it has just read.
+    pub fn report(&mut self, reader: usize, report: Report) {
+        if let Some(visit) = self.visits[reader].as_mut() {
+            visit.report = report;
         }
     }
 
@@ -1744,7 +1818,9 @@ impl Generated {
     #[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
     pub fn read_a_card(&mut self) {
         self.clock_seconds += self.random.between(5, 40);
-        self.read_card_now();
+        let plugged: Vec<usize> = (0..FINISH_READERS).filter(|i| !self.readers[*i].unplugged).collect();
+        let reader = self.random.pick(&plugged);
+        self.read_card_now(reader);
     }
 
     // Lets time go by without any reading. Only the captures need it.
@@ -1755,8 +1831,8 @@ impl Generated {
     }
 
     // A runner out on a course comes back and reads their card. Now and then, a card nobody
-    // knows or one read a second time. An unplugged reader reads nothing.
-    fn read_card_now(&mut self) {
+    // knows or one read a second time.
+    fn read_card_now(&mut self, reader: usize) {
         let random = &mut self.random;
         let at = self.clock_seconds;
         let event = &mut self.events[CURRENT_EVENT];
@@ -1764,11 +1840,6 @@ impl Generated {
         if racing.is_empty() {
             return;
         }
-        let plugged: Vec<usize> = (0..FINISH_READERS).filter(|i| !self.readers[*i].unplugged).collect();
-        if plugged.is_empty() {
-            return;
-        }
-        let reader = random.pick(&plugged);
         let draw = random.below(12);
         let reading = if draw == 0 {
             Reading {

@@ -2,18 +2,19 @@
 // parks in the column, the cards of the chosen park in a table, and the detail of a card.
 
 import { Theme } from "../theme.slint";
+import { SelectedOutline } from "../components/card.slint";
 import { Tabs } from "../components/tabs.slint";
 import { LayoutMode } from "../navigation.slint";
 import { InputField } from "../components/field.slint";
 import { Icons } from "../components/icons.slint";
-import { QuietButton, SecondaryButton, PrimaryButton } from "../components/buttons.slint";
+import { QuietButton, SecondaryButton, PrimaryButton, RowButton } from "../components/buttons.slint";
 import { ActiveFilter, BottomDetail, FilterButton, FilterGroup, FiltersContent, Sheet, SideDetail, Unfold } from "../components/zones.slint";
-import { StatusBadge } from "../components/status.slint";
-import { Badge, Home } from "home.slint";
-import { AlertPill, BubbleFrame, BubbleLabel, Courses, RowLine, SearchToggle, SmallText, SummaryZone } from "courses.slint";
+import { StatusBadge, Statuses } from "../components/status.slint";
+import { Badge, BadgeKind, Home } from "home.slint";
+import { AlertPill, BubbleFrame, BubbleLabel, Courses, MenuItem, RowLine, SearchToggle, SmallText, SummaryZone } from "courses.slint";
 import { Cell, StatBlock, StatsRows } from "participants.slint";
 import { ChipFlow, Head, LiveFilter, RowCell } from "live.slint";
-import { ReaderTile, ReaderState, Readers } from "../components/reader-tile.slint";
+import { ReaderTile, Readers } from "../components/reader-tile.slint";
 
 export struct CardParkItem {
     index: int,
@@ -77,11 +78,10 @@ export global Cards {
     in property <string> alert-count;
     in property <[OverdueCard]> overdue;
 
-    in property <bool> has-reading;
-    in property <string> read-code;
-    in property <string> read-identity;
-    in property <string> read-verdict;
-    in property <bool> read-unknown;     // in none of the parks: the tile asks what to do
+    in property <[int]> unknown-cards;   // read, but in none of the parks: what to do is asked in their rows
+    in-out property <int> card-to-add;    // the one whose « Ajouter ▾ » is open
+    callback ignore-card(int);
+    callback add-card(int, int);          // the card, the park
 
     in property <bool> detail-open;
     in property <string> detail-number;
@@ -205,6 +205,48 @@ component PlaceCell {
     }
 }
 
+// What to do with a card that is in none of the parks.
+component UnknownCardButtons inherits HorizontalLayout {
+    in property <int> number;
+
+    spacing: Theme.space;
+    RowButton {
+        label: "Ajouter ▾";
+        clicked => {
+            Cards.card-to-add = root.number;
+            // The menu is joined to the drawn button, not to its touch zone.
+            Courses.open-at(17, self.absolute-position.x, self.absolute-position.y + (self.height - Theme.row-button-height) / 2,
+                self.width, Theme.row-button-height);
+        }
+    }
+    RowButton {
+        label: "Ignorer";
+        clicked => { Cards.ignore-card(root.number); }
+    }
+}
+
+// The row of an unknown card, above the others until someone settles it (VIEW-009 R4).
+component UnknownCardRow inherits Rectangle {
+    in property <int> number;
+    in property <length> number-width;
+
+    min-height: Theme.zone;
+    background: Theme.row-to-check;
+    HorizontalLayout {
+        RowCell {
+            width: root.number-width;
+            Cell { text: root.number; font-weight: Theme.weight-screen-title; }
+        }
+        StateCell { width: Theme.card-state-width; badge: { word: "Inconnue", kind: BadgeKind.unknown }; }
+        HorizontalLayout {
+            horizontal-stretch: 1;
+            alignment: start;
+            padding-left: Theme.space;
+            UnknownCardButtons { number: root.number; }
+        }
+    }
+}
+
 // The titles stay at the top: only the rows scroll. Columns leave rather than scroll sideways.
 component CardsTable {
     in property <length> available-width;
@@ -230,6 +272,14 @@ component CardsTable {
             if root.full: RowCell { width: Theme.card-note-width; Head { text: "Note"; } }
         }
         RowLine { vertical-stretch: 0; }
+        for number in Cards.unknown-cards: VerticalLayout {
+            vertical-stretch: 0;
+            UnknownCardRow {
+                number: number;
+                number-width: Theme.card-number-width + (root.has-kind ? Theme.card-kind-width : 0px);
+            }
+            RowLine { }
+        }
         if Cards.empty != "": Text {
             vertical-stretch: 1;
             text: Cards.empty;
@@ -248,7 +298,7 @@ component CardsTable {
                     if n > 0: RowLine { }
                     Rectangle {
                         min-height: Theme.zone;
-                        background: row.selected ? Theme.row-selected : row.to-handle ? Theme.row-to-handle : transparent;
+                        background: row.to-handle ? Theme.row-to-handle : transparent;
                         TouchArea {
                             mouse-cursor: pointer;
                             clicked => { Cards.select-row(row.number); }
@@ -295,6 +345,7 @@ component CardsTable {
                                 Cell { text: row.note; color: Theme.text-secondary; wrap: word-wrap; }
                             }
                         }
+                        if row.selected: SelectedOutline { last: n == Cards.rows.length - 1; }
                     }
                 }
             }
@@ -305,6 +356,30 @@ component CardsTable {
 // On a phone: the number › where it is › its state.
 component CardsList {
     VerticalLayout {
+        for number in Cards.unknown-cards: VerticalLayout {
+            Rectangle {
+                background: Theme.row-to-check;
+                VerticalLayout {
+                    padding: Theme.space;
+                    HorizontalLayout {
+                        Text {
+                            horizontal-stretch: 1;
+                            text: number;
+                            color: Theme.text;
+                            font-size: Theme.text-help;
+                            font-weight: Theme.weight-screen-title;
+                            vertical-alignment: center;
+                        }
+                        StatusBadge { status: Statuses.unknown; }
+                    }
+                    HorizontalLayout {
+                        alignment: start;
+                        UnknownCardButtons { number: number; }
+                    }
+                }
+            }
+            RowLine { }
+        }
         if Cards.empty != "": Text {
             height: Theme.live-card-narrow-height;
             text: Cards.empty;
@@ -317,7 +392,7 @@ component CardsList {
             if n > 0: RowLine { }
             Rectangle {
                 min-height: Theme.zone;
-                background: row.selected ? Theme.row-selected : row.to-handle ? Theme.row-to-handle : transparent;
+                background: row.to-handle ? Theme.row-to-handle : transparent;
                 TouchArea {
                     clicked => { Cards.select-row(row.number); }
                 }
@@ -341,6 +416,7 @@ component CardsList {
                         StatusBadge { status: Home.status-of(row.badge); }
                     }
                 }
+                if row.selected: SelectedOutline { last: n == Cards.rows.length - 1; }
             }
         }
     }
@@ -385,8 +461,7 @@ component CardsContent {
                     // (brief zones-onglets § 6).
                     HorizontalLayout {
                         spacing: Theme.space;
-                        if !Cards.read-unknown: PrimaryButton { icon: Icons.plus; has-icon: true; label: root.narrow || root.stacked ? "Ajouter" : "Ajouter des puces…"; }
-                        if Cards.read-unknown: SecondaryButton { label: root.narrow || root.stacked ? "Ajouter" : "Ajouter des puces…"; }
+                        PrimaryButton { icon: Icons.plus; has-icon: true; label: root.narrow || root.stacked ? "Ajouter" : "Ajouter des puces…"; }
                         if !root.narrow: SecondaryButton { label: "Importer…"; }
                         if !root.narrow && !root.stacked: VerticalLayout {
                             horizontal-stretch: 1;
@@ -640,15 +715,6 @@ export component CardDetail inherits Rectangle {
 // The reader: the number read, the card, its state. The rest is in its detail, which opens.
 component CardReader inherits ReaderTile {
     reader: Readers.free;
-    with-result: true;
-    // An unknown card asks a question (encart-lecture.md § 5, § 9): its buttons take the zone.
-    message: "Posez une puce sur la station";
-    state: !Cards.has-reading ? ReaderState.waiting : Cards.read-unknown ? ReaderState.unknown : ReaderState.read;
-    primary-label: Cards.read-unknown ? "Ajouter ▾" : "";   // to a park: the menu lists them
-    secondary-label: Cards.read-unknown ? "Ignorer" : "";
-    code: Cards.read-code;
-    identity: Cards.read-identity;
-    verdict: Cards.read-verdict;
 }
 
 export component CardsPage {
@@ -780,7 +846,8 @@ export component CardsBubble {
         width: 100%;
         height: 100%;
         margin: root.margin;
-        wanted-width: Courses.open-bubble == 28 ? Theme.filter-bubble-width : Theme.bubble-width;
+        wanted-width: Courses.open-bubble == 28 ? Theme.filter-bubble-width
+            : Courses.open-bubble == 17 ? Theme.menu-bubble-width : Theme.bubble-width;
         if Courses.open-bubble == 28: FiltersContent {
             groups: Cards.filter-groups;
             toggle(g, c) => { Cards.toggle-filter(g, c); }
@@ -788,5 +855,14 @@ export component CardsBubble {
             close => { Courses.close-bubble(); }
         }
         if Courses.open-bubble == 16: OverdueContent { }
+        // The parks the unknown card can join.
+        if Courses.open-bubble == 17: VerticalLayout {
+            padding-top: Theme.space-small;
+            padding-bottom: Theme.space-small;
+            for park in Cards.parks: MenuItem {
+                text: park.name;
+                picked => { Cards.add-card(Cards.card-to-add, park.index); }
+            }
+        }
     }
 }

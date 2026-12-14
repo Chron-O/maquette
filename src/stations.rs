@@ -4,6 +4,7 @@
 use crate::home::badge;
 use crate::test_data::{Event, Kind, Label, Station, StationState, missed_control, punches_not_in_event};
 use crate::{ActiveFilter, App, CourseMark, FilterChoice, FilterGroup, StationProblem, StationRow, Stations, TabItem, UsefulStation, model, StatBlock};
+use crate::visits::Report;
 use slint::{ComponentHandle, SharedString};
 use std::cmp::Ordering;
 
@@ -154,7 +155,7 @@ impl StationsState {
     }
 
     // The next station on the reader: one to check, or one back from the forest.
-    pub fn read_next(&mut self, event: &mut Event, punches: u32) {
+    pub fn read_next(&mut self, event: &mut Event, punches: u32) -> Report {
         let next = if self.collecting {
             event.stations.iter().position(is_out)
         } else {
@@ -164,6 +165,15 @@ impl StationsState {
             event.stations[index].state = StationState::Read(punches);
         }
         self.reading = next;
+        next.map_or(Report::default(), |i| {
+            let station = &event.stations[i];
+            Report {
+                unknown: false,
+                code: station.code.clone(),
+                identity: station.serial.map_or(String::new(), |s| format!("n° {s}")),
+                verdict: if self.collecting { "Rentré" } else { "Code lu" }.into(),
+            }
+        })
     }
 
     pub fn confirm_reading(&mut self, event: &mut Event) {

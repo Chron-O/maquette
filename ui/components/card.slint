@@ -63,3 +63,23 @@ export component ListCard inherits Rectangle {
         @children
     }
 }
+
+// Around the selected row, which keeps its tint: the outline of a field being edited (Robin, 13/12).
+// The last child of its row. `last`: the outline follows the rounded corners of the card.
+export component SelectedOutline inherits Rectangle {
+    in property <bool> last;
+
+    width: 100%;
+    height: 100%;
+
+    Rectangle {
+        x: Theme.row-selected-inset;
+        width: parent.width - 2 * self.x;
+        height: parent.height;
+        border-radius: Theme.row-selected-radius;
+        border-bottom-left-radius: root.last ? Theme.row-selected-last-radius : Theme.row-selected-radius;
+        border-bottom-right-radius: self.border-bottom-left-radius;
+        border-width: Theme.field-outline-width;
+        border-color: Theme.row-selected-outline;
+    }
+}

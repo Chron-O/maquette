@@ -2,6 +2,7 @@
 // rankings in the column, and the chosen one in a table. The detail is the Direct's.
 
 import { Theme } from "../theme.slint";
+import { SelectedOutline } from "../components/card.slint";
 import { LayoutMode } from "../navigation.slint";
 import { InputField } from "../components/field.slint";
 import { Icons } from "../components/icons.slint";
@@ -158,7 +159,6 @@ component ResultsTable {
                     if n > 0: RowLine { }
                     Rectangle {
                         min-height: Theme.zone;
-                        background: row.selected ? Theme.row-selected : transparent;
                         TouchArea {
                             mouse-cursor: pointer;
                             clicked => { Live.select-runner(row.runner); }
@@ -203,6 +203,7 @@ component ResultsTable {
                                 ResultMenuButton { runner: row.runner; }
                             }
                         }
+                        if row.selected: SelectedOutline { last: n == Results.rows.length - 1; }
                     }
                 }
             }
@@ -225,7 +226,6 @@ component ResultsList {
             if n > 0: RowLine { }
             Rectangle {
                 min-height: Theme.zone;
-                background: row.selected ? Theme.row-selected : transparent;
                 TouchArea {
                     clicked => { Live.select-runner(row.runner); }
                 }
@@ -266,6 +266,7 @@ component ResultsList {
                         }
                     }
                 }
+                if row.selected: SelectedOutline { last: n == Results.rows.length - 1; }
             }
         }
     }
@@ -423,7 +424,7 @@ component ColumnRow inherits Rectangle {
     in property <ResultRow> entry;
 
     min-height: Theme.zone;
-    background: root.entry.selected ? Theme.row-selected : zone.has-hover ? Theme.tab-hover : transparent;
+    background: zone.has-hover ? Theme.tab-hover : transparent;
     zone := TouchArea {
         mouse-cursor: pointer;
         clicked => { Live.select-runner(root.entry.runner); }
@@ -473,6 +474,7 @@ component ColumnRow inherits Rectangle {
             StatusBadge { status: Home.status-of(root.entry.badge); }
         }
     }
+    if root.entry.selected: SelectedOutline { }
 }
 
 // One ranking: its head stays at the top, its rows scroll under it.

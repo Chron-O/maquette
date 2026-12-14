@@ -3,6 +3,7 @@
 // chosen park in a table, and the detail of a station.
 
 import { Theme } from "../theme.slint";
+import { SelectedOutline } from "../components/card.slint";
 import { Tabs } from "../components/tabs.slint";
 import { LayoutMode } from "../navigation.slint";
 import { InputField } from "../components/field.slint";
@@ -15,7 +16,7 @@ import { AlertPill, BubbleFrame, BubbleLabel, Courses, RowLine, SearchToggle, Sm
 import { Cell, StatBlock, StatsRows } from "participants.slint";
 import { ChipFlow, Head, LiveFilter, RowCell } from "live.slint";
 import { CardAction, CardEntry, CardParkItem, DetailLine, DetailTitle, ParkColumn } from "cards.slint";
-import { ReaderTile, ReaderState, Readers } from "../components/reader-tile.slint";
+import { ReaderTile, Readers } from "../components/reader-tile.slint";
 
 export struct ClubStationRow {
     serial: int,
@@ -66,10 +67,6 @@ export global ClubStations {
 
     in property <bool> can-add;          // not in the park of the unknown stations
 
-    in property <bool> has-reading;
-    in property <string> read-code;
-    in property <string> read-identity;
-    in property <string> read-verdict;
 
     in property <bool> detail-open;
     in property <string> detail-title;
@@ -104,17 +101,11 @@ export global ClubStations {
     callback change-battery();
 }
 
-// The reader: the code read, one identity line, one verdict line. The rest is in the
-// detail of the station, which opens (encart-lecture.md § 8).
+// The reader: the code read, who it is, what is wrong. The rest is in the detail of the station,
+// which opens.
 component ReadingBox inherits ReaderTile {
     reader: Readers.free;
-    with-result: true;
     stations: true;
-    message: "Posez un boîtier sur la station";
-    state: ClubStations.has-reading ? ReaderState.read : ReaderState.waiting;
-    code: ClubStations.read-code;
-    identity: ClubStations.read-identity;
-    verdict: ClubStations.read-verdict;
 }
 
 // A measure: never by its color alone, its text says what is wrong.
@@ -174,7 +165,6 @@ component ClubStationsTable {
                     if n > 0: RowLine { }
                     Rectangle {
                         min-height: Theme.zone;
-                        background: row.selected ? Theme.row-selected : transparent;
                         TouchArea {
                             mouse-cursor: pointer;
                             clicked => { ClubStations.select-row(row.serial); }
@@ -219,6 +209,7 @@ component ClubStationsTable {
                                 }
                             }
                         }
+                        if row.selected: SelectedOutline { last: n == ClubStations.rows.length - 1; }
                     }
                 }
             }
@@ -241,7 +232,6 @@ component ClubStationsList {
             if n > 0: RowLine { }
             Rectangle {
                 min-height: Theme.zone;
-                background: row.selected ? Theme.row-selected : transparent;
                 TouchArea {
                     clicked => { ClubStations.select-row(row.serial); }
                 }
@@ -267,6 +257,7 @@ component ClubStationsList {
                         StatusBadge { status: Home.status-of(row.badge); }
                     }
                 }
+                if row.selected: SelectedOutline { last: n == ClubStations.rows.length - 1; }
             }
         }
     }

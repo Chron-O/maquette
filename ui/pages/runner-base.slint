@@ -2,6 +2,7 @@
 // column, the local base in one table, and the detail of a runner.
 
 import { Theme } from "../theme.slint";
+import { SelectedOutline } from "../components/card.slint";
 import { LayoutMode } from "../navigation.slint";
 import { InputField } from "../components/field.slint";
 import { Icons } from "../components/icons.slint";
@@ -160,7 +161,7 @@ component RunnerBaseTable {
                     if n > 0: RowLine { }
                     Rectangle {
                         min-height: Theme.zone;
-                        background: row.selected ? Theme.row-selected : row.duplicate ? Theme.row-to-check : transparent;
+                        background: row.duplicate ? Theme.row-to-check : transparent;
                         TouchArea {
                             mouse-cursor: pointer;
                             clicked => { RunnerBase.select-row(row.id); }
@@ -194,6 +195,7 @@ component RunnerBaseTable {
                                 if row.duplicate: RowButton { label: "Comparer"; }
                             }
                         }
+                        if row.selected: SelectedOutline { last: n == RunnerBase.rows.length - 1; }
                     }
                 }
             }
@@ -216,7 +218,6 @@ component RunnerBaseList {
             if n > 0: RowLine { }
             Rectangle {
                 min-height: Theme.zone;
-                background: row.selected ? Theme.row-selected : transparent;
                 TouchArea {
                     clicked => { RunnerBase.select-row(row.id); }
                 }
@@ -240,6 +241,7 @@ component RunnerBaseList {
                         SmallText { text: row.card; wrap: no-wrap; }
                     }
                 }
+                if row.selected: SelectedOutline { last: n == RunnerBase.rows.length - 1; }
             }
         }
     }

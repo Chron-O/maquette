@@ -2,6 +2,7 @@
 // Rust gives the rows, already sorted and filtered; this file shows them and sends the clicks back.
 
 import { Theme } from "../theme.slint";
+import { SelectedOutline } from "../components/card.slint";
 import { LayoutMode } from "../navigation.slint";
 import { InputField } from "../components/field.slint";
 import { Icons } from "../components/icons.slint";
@@ -242,7 +243,7 @@ component ParticipantsTable {
                         if n > 0: RowLine { }
                         Rectangle {
                             min-height: Theme.zone;
-                            background: row.selected ? Theme.row-selected : row.no-card ? Theme.row-to-handle : transparent;
+                            background: row.no-card ? Theme.row-to-handle : transparent;
                             TouchArea {
                                 mouse-cursor: pointer;
                                 clicked => { Participants.select-row(row.index); }
@@ -289,6 +290,7 @@ component ParticipantsTable {
                                     }
                                 }
                             }
+                            if row.selected: SelectedOutline { last: n == Participants.rows.length - 1; }
                         }
                     }
                 }
@@ -304,7 +306,7 @@ component ParticipantsList {
             if n > 0: RowLine { }
             Rectangle {
                 min-height: Theme.zone;
-                background: row.selected ? Theme.row-selected : row.no-card ? Theme.row-to-handle : transparent;
+                background: row.no-card ? Theme.row-to-handle : transparent;
                 TouchArea {
                     clicked => { Participants.select-row(row.index); }
                 }
@@ -338,6 +340,7 @@ component ParticipantsList {
                         if row.no-card: RowButton { label: "Attribuer"; }
                     }
                 }
+                if row.selected: SelectedOutline { last: n == Participants.rows.length - 1; }
             }
         }
     }
@@ -878,8 +881,6 @@ export component ParticipantsPage {
             ReaderTile {
                 reader: Readers.entry;
                 compact: true;
-                with-result: true;
-                message: "Posez une puce sur la station";
             }
             ParticipantsContent {
                 layout-mode: root.layout-mode;
@@ -897,8 +898,6 @@ export component ParticipantsPage {
                     ReaderTile {
                         vertical-stretch: 0;
                         reader: Readers.entry;
-                        with-result: true;
-                        message: "Posez une puce sur la station";
                     }
                 }
                 VerticalLayout {

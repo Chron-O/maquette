@@ -44,17 +44,16 @@ export component SpinningIcon {
     }
 }
 
-// Reader ready to read (prototype: .tg and .wave): two rings, and a third one that leaves
-// them, grows and fades. `period`: slow while waiting, fast while reading. No waves when
-// `still`, nor when the system asks for reduced motion.
+// The target of a reader (prototype: .tg and .wave): two rings, and a third one that leaves
+// them, grows and fades while it waits for a card. `still`: no wave, as with reduced motion.
 export component ReaderRings {
     in property <length> size;
     in property <color> tone: Theme.reader-ring;
-    in property <duration> period: Theme.reader-wave-period;
     in property <bool> still: false;
-    in property <bool> crossed: false;   // unplugged: a stroke across the target
+    in property <bool> crossed: false;   // unplugged, or no reader: a stroke across the target
+    in property <bool> stations: false;  // reads stations: one stands in front of the rings
 
-    property <float> time: Math.mod(animation-tick() / 1ms, root.period / 1ms) / (root.period / 1ms);
+    property <float> time: Math.mod(animation-tick() / 1ms, Theme.reader-wave-period / 1ms) / (Theme.reader-wave-period / 1ms);
     property <float> wave: 1 - (1 - root.time) * (1 - root.time);   // ease-out
 
     width: root.size;
@@ -71,7 +70,7 @@ export component ReaderRings {
         opacity: Theme.reader-wave-opacity * (1 - root.wave);
     }
     Image {
-        source: Icons.co-finish;
+        source: root.stations ? Icons.co-station-reader : Icons.co-finish;
         colorize: root.tone;
         width: root.size;
         height: root.size;
