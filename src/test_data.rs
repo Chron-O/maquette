@@ -36,8 +36,29 @@ pub enum Format {
     Score,
 }
 
+// The colours a course can take, in the FFCO order, from the easiest to the hardest.
+#[derive(Clone, Copy, PartialEq)]
+pub enum CourseColor {
+    Green,
+    Blue,
+    Yellow,
+    Orange,
+    Violet,
+    Black,
+}
+
+const NO_COLOR_TONE: i32 = 6;
+
+impl CourseColor {
+    // The number ui/course-colors.slint turns into a colour.
+    fn tone(color: Option<CourseColor>) -> i32 {
+        color.map_or(NO_COLOR_TONE, |c| c as i32)
+    }
+}
+
 pub struct Course {
     pub name: String,
+    pub color: Option<CourseColor>, // a setting, never its rank; several courses may share one
     pub format: Format,
     pub points: Vec<u32>,       // one per control, for a score course
     pub mandatory: Vec<bool>,   // one per control, for a score course
@@ -212,6 +233,12 @@ pub struct Event {
     pub courses: Vec<Course>,
     pub controls: Vec<Control>,
     pub label: Label,
+}
+
+impl Course {
+    pub fn tone(&self) -> i32 {
+        CourseColor::tone(self.color)
+    }
 }
 
 impl Event {
@@ -589,6 +616,28 @@ const UNKNOWN_CATEGORY: &str = "H70";
 const MAP_COLUMNS: u32 = 5;
 const MAP_ROWS: u32 = 3;
 
+// The colours of the courses of an event, one set drawn for each event. Two of the first three
+// courses share a colour and one has none, so that both cases show from three courses on.
+// The fifth course, « Jaune », is yellow.
+const COLOR_SEED: u64 = 0xC010;
+const COLOR_SETS: [[Option<CourseColor>; 5]; 3] = {
+    use CourseColor::*;
+    [
+        [Some(Violet), Some(Violet), None, Some(Black), Some(Yellow)],
+        [Some(Blue), None, Some(Blue), Some(Orange), Some(Yellow)],
+        [None, Some(Black), Some(Black), Some(Green), Some(Yellow)],
+    ]
+};
+
+// Drawn apart, so that the rest of the test data stays the same for a given seed.
+fn set_colors(seed: u64, events: &mut [Event]) {
+    let mut random = Random(seed ^ COLOR_SEED);
+    for event in events {
+        let set = COLOR_SETS[random.below(COLOR_SETS.len() as u32) as usize];
+        event.courses.iter_mut().zip(set).for_each(|(course, color)| course.color = color);
+    }
+}
+
 // Controls sit on a grid, moved a little, so that they and their tags do not overlap.
 fn new_controls(random: &mut Random) -> Vec<Control> {
     let mut cells: Vec<u32> = (0..MAP_COLUMNS * MAP_ROWS).collect();
@@ -634,6 +683,7 @@ fn new_courses(random: &mut Random, count: u32, controls: &[Control]) -> Vec<Cou
             let kilometers = random.between(20, 75);
             Course {
                 name: COURSE_NAMES[i].into(),
+                color: None,
                 format,
                 points,
                 mandatory,
@@ -1377,6 +1427,7 @@ impl Generated {
             events.push(new_event(&mut random, name(i), days, Moment::Past));
         }
 
+        set_colors(seed, &mut events);
         let card_parks = new_card_parks(seed, &mut events, &past, today);
         let station_parks = new_station_parks(seed, &events[CURRENT_EVENT], today);
         let archive_date = short_date(today.saturating_sub(4));

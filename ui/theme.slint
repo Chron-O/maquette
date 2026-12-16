@@ -108,10 +108,20 @@ export global Theme {
     out property <color> row-to-check: to-check.badge-background;
     out property <color> separator: dark ? #24352B : #EEF2EF;
 
-    // Courses (square chip), measured on 08-direct.png
-    out property <color> course-red: #E0402B;
+    // Courses, in the FFCO order, from the easiest to the hardest (Robin, 12/12/2026). No red.
+    // Read them through CourseColors (course-colors.slint).
     out property <color> course-green: #1E9E4A;
     out property <color> course-blue: #2B6CD8;
+    out property <color> course-yellow: #F5D90A;
+    out property <color> course-orange: #F07C1A;
+    out property <color> course-violet: #7A3FC8;
+    out property <color> course-black: #3A3A3A;
+    out property <color> course-no-color: #B9C2BC;          // its colour is not set
+    out property <color> course-black-outline: #8C8C8C;     // around black, on a dark card
+    // The check of a course, on a card: the pale colours are too light on white.
+    out property <color> course-yellow-mark: #B89C00;
+    out property <color> course-orange-mark: dark ? course-orange : #B85A0C;
+    out property <color> course-no-color-mark: dark ? course-no-color : #748179;
 
     // State families. Dark: color on the text only, neutral surface.
     out property <StateFamily> valid: {
@@ -242,10 +252,7 @@ export global Theme {
     out property <float> timeline-line-opacity: 0.35;
     out property <length> text-date: 24px;
 
-    // Courses page. Course colors and tag sizes from 03-circuits-tous-les-postes.png.
-    out property <color> course-yellow: #F5D90A;
-    out property <color> course-violet: #7A3FC8;
-    out property <color> course-yellow-mark: #B89C00;
+    // Courses page. Tag sizes from 03-circuits-tous-les-postes.png.
     out property <color> tag-background: #FFFFFF;
     out property <color> tag-selected-background: #F6E3F2;
     out property <color> tag-unused: #C98BBE;

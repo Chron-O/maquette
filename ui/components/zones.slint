@@ -3,6 +3,7 @@
 // Shared by every tab; each page gives its own words, rows and filters.
 
 import { Theme } from "../theme.slint";
+import { CourseChip } from "../course-colors.slint";
 import { Icons } from "icons.slint";
 import { QuietButton } from "buttons.slint";
 import { InputField } from "field.slint";
@@ -51,16 +52,6 @@ export global Zones {
         }
         return chips[0] + " · " + chips[1] + " · " + chips[2] + " · " + chips[3] + " · " + chips[4];
     }
-}
-
-// A course colour, as a small square (the same as CourseChip, which lives in a page file).
-component Tone inherits Rectangle {
-    in property <int> tone;
-
-    width: Theme.course-chip;
-    height: Theme.course-chip;
-    border-radius: Theme.course-chip-radius;
-    background: root.tone == 0 ? Theme.course-blue : root.tone == 1 ? Theme.course-red : Theme.course-green;
 }
 
 // The floating panel, as on macOS: off the edges, rounded, a light shadow all around.
@@ -243,7 +234,7 @@ component InUse inherits Rectangle {
         spacing: Theme.space-small;
         if root.filter.tone >= 0: VerticalLayout {
             alignment: center;
-            Tone { tone: root.filter.tone; }
+            CourseChip { tone: root.filter.tone; }
         }
         Text {
             text: root.filter.label;
@@ -386,7 +377,7 @@ component Choice inherits Rectangle {
         spacing: Theme.space-small;
         if root.choice.tone >= 0: VerticalLayout {
             alignment: center;
-            Tone { tone: root.choice.tone; }
+            CourseChip { tone: root.choice.tone; on-dark: Theme.dark || root.choice.active; }
         }
         Text {
             text: root.choice.label;

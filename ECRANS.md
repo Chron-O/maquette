@@ -107,6 +107,13 @@ Appliqué aux écrans 2 à 10 : bulle d'onglets à cheval sur l'en-tête, langue
 - Formats du générateur : le dernier circuit de la liste est au score, celui d'avant en ordre libre, les autres en ordre imposé.
 - Captures : `02-courses-*` (tirage fixe, en Tableau), `02-course-*` (Circuit A, en Métro, ordre imposé) et `02-course-score-*` (Circuit C, en Métro).
 
+### Couleurs des circuits (Robin, 12/12/2026)
+- Ordre FFCO : vert, bleu, jaune, orange, violet, noir, et gris clair pour un circuit sans couleur. Plus de rouge. C'est un réglage du circuit, jamais son rang ; plusieurs circuits peuvent avoir la même.
+- Une seule correspondance pour toutes les pages : `ui/course-colors.slint`. Le générateur donne la même couleur à deux des trois premiers circuits et aucune à l'autre.
+- Réglages d'un circuit : les six couleurs et « Sans couleur », la coche sur celle du circuit. Sans effet pour l'instant, comme les autres réglages.
+- Sur fond sombre, le noir a un contour ; ses lignes, ronds et coches sont plus clairs. Texte foncé sur le jaune, l'orange et le gris. Coches plus foncées en jaune, orange et gris sur fond blanc.
+- Les captures de `captures/` montrent encore les anciennes couleurs : à refaire avec la session captures, après validation.
+
 ### Écarts et points ouverts de l'écran 2
 - **Fiche sur téléphone** : par-dessus, comme `CLAUDE.md`. Le prototype l'ouvre dans la ligne.
 - **Fiche en large** : absente tant qu'aucun poste n'est choisi. Le prototype affiche une phrase d'aide, retirée comme les autres consignes.

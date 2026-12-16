@@ -1,0 +1,58 @@
+// The colour of a course, shared by every page: the only place where a course colour number
+// becomes a colour. The number is the one Rust sends (`CourseColor::tone` in test_data.rs):
+// 0 to 5 in the FFCO order, from the easiest to the hardest, then 6 for a course whose colour
+// is not set. -1 is no course at all: nothing is drawn. It is never the rank of the course.
+
+import { Theme } from "theme.slint";
+
+export global CourseColors {
+    out property <[string]> names: ["Vert", "Bleu", "Jaune", "Orange", "Violet", "Noir", "Sans couleur"];
+    out property <int> no-color: 6;
+
+    // A filled surface: a chip, a cell. Also a trace on the map, which stays light in both themes.
+    public pure function fill(tone: int) -> color {
+        if tone == 0 { return Theme.course-green; }
+        if tone == 1 { return Theme.course-blue; }
+        if tone == 2 { return Theme.course-yellow; }
+        if tone == 3 { return Theme.course-orange; }
+        if tone == 4 { return Theme.course-violet; }
+        if tone == 5 { return Theme.course-black; }
+        return Theme.course-no-color;
+    }
+
+    // Black does not stand out on a dark background: its surfaces get an outline there.
+    public pure function needs-outline(tone: int, on-dark: bool) -> bool {
+        return tone == 5 && on-dark;
+    }
+
+    // A line or a ring on a card: no room for an outline, so black is lighter in dark.
+    public pure function line(tone: int) -> color {
+        return needs-outline(tone, Theme.dark) ? Theme.course-black-outline : fill(tone);
+    }
+
+    // A thin mark on a card: the pale colours are darker, to stay readable on white.
+    public pure function mark(tone: int) -> color {
+        if tone == 2 { return Theme.course-yellow-mark; }
+        if tone == 3 { return Theme.course-orange-mark; }
+        if tone == 6 { return Theme.course-no-color-mark; }
+        return line(tone);
+    }
+
+    // The text on a filled surface: dark on the pale colours, white on the others.
+    public pure function ink(tone: int) -> color {
+        return tone == 2 || tone == 3 || tone == 6 ? Theme.rank-text : Theme.tag-background;
+    }
+}
+
+// The small square of a course, always next to its name or its category.
+export component CourseChip inherits Rectangle {
+    in property <int> tone;
+    in property <bool> on-dark: Theme.dark;     // also a chosen row, dark green in the light theme
+
+    width: Theme.course-chip;
+    height: Theme.course-chip;
+    border-radius: Theme.course-chip-radius;
+    background: CourseColors.fill(root.tone);
+    border-width: CourseColors.needs-outline(root.tone, root.on-dark) ? Theme.thin-outline-width : 0px;
+    border-color: Theme.course-black-outline;
+}

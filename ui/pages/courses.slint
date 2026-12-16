@@ -3,6 +3,7 @@
 
 import { Theme } from "../theme.slint";
 import { SelectedOutline } from "../components/card.slint";
+import { CourseChip, CourseColors } from "../course-colors.slint";
 import { LayoutMode } from "../navigation.slint";
 import { Icons } from "../components/icons.slint";
 import { InputField } from "../components/field.slint";
@@ -16,6 +17,7 @@ import { BottomDetail, SettingRow, SettingsTab, Sheet, SideDetail, Unfold, Zones
 export struct CourseItem {
     index: int,
     name: string,
+    tone: int,
     summary: string,
     trace: string,
 }
@@ -109,6 +111,7 @@ export global Courses {
     in property <bool> list-only;           // on a phone: nothing chosen yet
     in property <string> zone-title;
     in property <string> course-name;
+    in property <int> course-tone: -1;          // its colour, set in its Réglages
     in property <[string]> course-chips;        // its settings, summed up in its Réglages tab
     in property <string> course-facts;          // what it is: categories, length, climb
     in-out property <bool> course-settings-open;
@@ -136,7 +139,6 @@ export global Courses {
     in property <Badge> stop-station;           // the state of its station, for this event
     in property <[DetailCourse]> stop-others;   // the other courses going through it
     in property <string> course-map;            // the map file of the course, or « — »
-    in property <int> palette-size: 5;          // how many course colours there are
     in property <string> code-search-text;
     in property <string> course-search-text;
     in property <[CourseItem]> items;
@@ -221,30 +223,9 @@ export global Courses {
     callback select-reserve(string);
     callback show-in-all-controls(string);
 
-    public pure function tone-color(tone: int) -> color {
-        if tone == 0 { return Theme.course-blue; }
-        if tone == 1 { return Theme.course-red; }
-        if tone == 2 { return Theme.course-green; }
-        if tone == 3 { return Theme.course-violet; }
-        return Theme.course-yellow;
-    }
-
-    public pure function mark-color(tone: int) -> color {
-        return tone == 4 ? Theme.course-yellow-mark : tone-color(tone);
-    }
-
     public pure function is-dimmed(column: int) -> bool {
         return active-highlight > 0 && active-highlight - 1 != column;
     }
-}
-
-export component CourseChip inherits Rectangle {
-    in property <int> tone;
-
-    width: Theme.course-chip;
-    height: Theme.course-chip;
-    border-radius: Theme.course-chip-radius;
-    background: Courses.tone-color(root.tone);
 }
 
 // A control in the table and the lines. Being chosen never changes it: the row is tinted.
@@ -325,7 +306,7 @@ component RankDot {
     if root.rank != 0: Rectangle {
         border-radius: self.width / 2;
         border-width: Theme.tag-outline;
-        border-color: Courses.tone-color(root.tone);
+        border-color: CourseColors.line(root.tone);
         background: Theme.tag-background;
         Text {
             text: root.rank > 0 ? root.rank : "";
@@ -427,7 +408,7 @@ component CourseListItem inherits Rectangle {
                 spacing: Theme.space-small;
                 if root.tone >= 0: VerticalLayout {
                     alignment: center;
-                    CourseChip { tone: root.tone; }
+                    CourseChip { tone: root.tone; on-dark: Theme.dark || root.active; }
                 }
                 Text {
                     horizontal-stretch: 1;
@@ -506,7 +487,7 @@ component CourseRows {
             name: item.name;
             summary: item.summary;
             trace: item.trace;
-            tone: item.index;
+            tone: item.tone;
             active: Courses.active-course == item.index;
             clicked => { Courses.select-course(item.index); }
         }
@@ -797,7 +778,7 @@ component FixedRow {
             opacity: Courses.is-dimmed(i) ? Theme.dimmed-opacity : 1;
             Image {
                 source: Icons.check;
-                colorize: Courses.mark-color(column.tone);
+                colorize: CourseColors.mark(column.tone);
                 width: Theme.button-icon;
                 height: Theme.button-icon;
             }
@@ -1006,7 +987,7 @@ export component StopsFlow {
         y: root.cell-y(k) + (Theme.rank-size - Theme.map-trace) / 2;
         width: root.step - Theme.rank-size;
         height: Theme.map-trace;
-        background: Courses.tone-color(root.tone);
+        background: CourseColors.line(root.tone);
     }
     if root.ends: Image {
         x: root.cell-x(0) + (Theme.tag-min-width - self.width) / 2;
@@ -1166,7 +1147,7 @@ component ControlsMap inherits Rectangle {
         viewbox-width: 600;
         viewbox-height: 360;
         commands: course.trace;
-        stroke: Courses.tone-color(course.tone);
+        stroke: CourseColors.fill(course.tone);
         stroke-width: Theme.map-trace;
     }
     MapEnds { width: 100%; height: 100%; }
@@ -1222,7 +1203,7 @@ component TraceLink {
         Rectangle {
             width: root.length;
             height: Theme.metro-trace;
-            background: Courses.tone-color(root.tone);
+            background: CourseColors.line(root.tone);
         }
     }
 }
@@ -1384,7 +1365,7 @@ export component HighlightChip inherits Rectangle {
             spacing: Theme.space-small;
             if root.tone >= 0: VerticalLayout {
                 alignment: center;
-                CourseChip { tone: root.tone; }
+                CourseChip { tone: root.tone; on-dark: Theme.dark || root.active; }
             }
             Text {
                 text: root.label;
@@ -1411,7 +1392,7 @@ component HighlightFlow {
         x: mod(i, root.per-row) * root.step;
         y: floor(i / root.per-row) * Theme.zone;
         label: item.label;
-        tone: i - 1;
+        tone: i == 0 ? -1 : Courses.columns[i - 1].tone;
         active: Courses.active-highlight == i;
         clicked => { Courses.select-highlight(i); }
     }
@@ -1677,14 +1658,14 @@ component MetroLine {
         y: root.link-y(i);
         width: root.same-row(i) ? Theme.metro-link : Theme.metro-trace;
         height: root.same-row(i) ? Theme.metro-trace : root.cell-height - Theme.station-size;
-        background: Courses.tone-color(root.tone);
+        background: CourseColors.line(root.tone);
     }
     Rectangle {
         x: root.link-x(root.count - 2);
         y: root.link-y(root.count - 2);
         width: root.same-row(root.count - 2) ? Theme.metro-link : Theme.metro-trace;
         height: root.same-row(root.count - 2) ? Theme.metro-trace : root.cell-height - Theme.station-size;
-        background: Courses.tone-color(root.tone);
+        background: CourseColors.line(root.tone);
     }
     EndIcon {
         x: root.cell-x(0);
@@ -1729,7 +1710,7 @@ component FreeMetroLink {
         x: (Theme.station-size - self.width) / 2;
         width: Theme.metro-trace;
         height: 100%;
-        background: Courses.tone-color(root.tone);
+        background: CourseColors.line(root.tone);
     }
 }
 
@@ -1810,7 +1791,7 @@ component CourseMap inherits Rectangle {
         viewbox-width: 600;
         viewbox-height: 360;
         commands: course.trace;
-        stroke: Courses.tone-color(course.tone);
+        stroke: CourseColors.fill(course.tone);
         stroke-width: Theme.map-trace;
         opacity: Theme.others-opacity;
     }
@@ -1858,7 +1839,7 @@ component LegendMark {
         width: Theme.course-chip;
         height: Theme.course-chip;
         border-radius: Theme.course-chip-radius;
-        background: Courses.tone-color(0);
+        background: Theme.course-blue;
         opacity: Theme.others-opacity;
     }
     // Each other course keeps its own colour on the map: the mark is a faint line, of no course.
@@ -2034,12 +2015,15 @@ component ColourSwatch inherits Rectangle {
     width: Theme.swatch-size;
     height: Theme.swatch-size;
     border-radius: self.height / 2;
-    background: Courses.tone-color(root.tone);
-    border-width: root.current ? Theme.tag-outline : 0px;
-    border-color: Theme.text;
+    background: CourseColors.fill(root.tone);
+    border-width: root.current ? Theme.tag-outline : CourseColors.needs-outline(root.tone, Theme.dark) ? Theme.thin-outline-width : 0px;
+    border-color: root.current ? Theme.text : Theme.course-black-outline;
+    accessible-role: radio-button;
+    accessible-label: CourseColors.names[root.tone];
+    accessible-checked: root.current;
     if root.current: Image {
         source: Icons.check;
-        colorize: root.tone == 4 ? Theme.rank-text : Theme.tag-background;
+        colorize: CourseColors.ink(root.tone);
         width: Theme.swatch-icon;
         height: Theme.swatch-icon;
     }
@@ -2053,12 +2037,20 @@ component CourseSettings inherits VerticalLayout {
         label: "Couleur";
         HorizontalLayout {
             spacing: Theme.space-small;
-            for tone in Courses.palette-size: VerticalLayout {
+            for name[tone] in CourseColors.names: VerticalLayout {
                 alignment: center;
                 ColourSwatch {
                     tone: tone;
-                    current: tone == min(Courses.active-course, Courses.palette-size - 1);
+                    current: tone == Courses.course-tone;
                 }
+            }
+            // Grey alone does not say what it means.
+            SmallText {
+                text: CourseColors.names[CourseColors.no-color];
+                wrap: no-wrap;
+                horizontal-stretch: 0;
+                max-width: self.preferred-width;
+                vertical-alignment: center;
             }
         }
     }
@@ -2227,7 +2219,7 @@ component OneCourse {
                     content-height: wide-body.preferred-height;
                     wide-body := CourseBody {
                         width: parent.width;
-                        tone: Courses.active-course;
+                        tone: Courses.course-tone;
                     }
                 }
             }
@@ -2248,7 +2240,7 @@ component OneCourse {
                 y: 0;
                 width: min(parent.width - 2 * Theme.space-small, max(self.preferred-width, wide-tab.width + 2 * Theme.space-medium));
                 height: self.preferred-height;
-                tone: Courses.active-course;
+                tone: Courses.course-tone;
                 name: Courses.course-name;
                 facts: Courses.course-facts;
                 CourseMenuButton { }
@@ -2304,13 +2296,13 @@ component OneCourse {
                     }
                 }
                 RowLine { vertical-stretch: 0; }
-                if root.narrow: CourseBody { tone: Courses.active-course; }
+                if root.narrow: CourseBody { tone: Courses.course-tone; }
                 if !root.narrow: Flickable {
                     vertical-stretch: 1;
                     content-height: body.preferred-height;
                     body := CourseBody {
                         width: parent.width;
-                        tone: Courses.active-course;
+                        tone: Courses.course-tone;
                     }
                 }
             }
@@ -2337,7 +2329,7 @@ component OneCourse {
                 y: Theme.space;
                 width: parent.width - 2 * Theme.space;
                 height: self.preferred-height;
-                tone: Courses.active-course;
+                tone: Courses.course-tone;
                 name: Courses.course-name;
                 facts: Courses.course-facts;
                 compact: root.narrow;
@@ -2401,7 +2393,7 @@ export component StopDetail inherits Rectangle {
             before: Courses.stop-before;
             code: Courses.stop-code;
             after: Courses.stop-after;
-            tone: Courses.active-course;
+            tone: Courses.course-tone;
             stations: true;
         }
         if Courses.course-ordered: HorizontalLayout {

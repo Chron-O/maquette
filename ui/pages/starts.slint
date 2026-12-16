@@ -3,6 +3,7 @@
 
 import { Theme } from "../theme.slint";
 import { SelectedOutline } from "../components/card.slint";
+import { CourseChip, CourseColors } from "../course-colors.slint";
 import { LayoutMode } from "../navigation.slint";
 import { InputField } from "../components/field.slint";
 import { Icons } from "../components/icons.slint";
@@ -12,7 +13,7 @@ import { ChoiceSegments } from "../components/choice-segments.slint";
 import { ActiveFilter, BottomDetail, FilterButton, FilterGroup, FiltersContent, SettingRow, SettingsTab, Sheet, SheetTitle, SideDetail, Unfold, Zones } from "../components/zones.slint";
 import { StatusBadge } from "../components/status.slint";
 import { Badge, Home } from "home.slint";
-import { AlertPill, BubbleFrame, BubbleLabel, Courses, CourseChip, HighlightChip, MenuItem, RowLine, SearchToggle, SmallText, SummaryZone, Switch, TitleBubble } from "courses.slint";
+import { AlertPill, BubbleFrame, BubbleLabel, Courses, HighlightChip, MenuItem, RowLine, SearchToggle, SmallText, SummaryZone, Switch, TitleBubble } from "courses.slint";
 import { Cell, StatBlock, StatsRows, Title } from "participants.slint";
 
 export struct StartRow {
@@ -43,6 +44,7 @@ export struct StartSection {
 export struct StartCourse {
     index: int,
     name: string,
+    tone: int,
     detail: string,     // its start point and how many runners
 }
 
@@ -673,12 +675,13 @@ component FriseBox inherits Rectangle {
     opacity: root.cell.dimmed ? Theme.dimmed-opacity : 1;
     // A draw not applied yet: the proposed place outlined in orange, the place it leaves
     // tinted, as the list marks « Proposé » and strikes the old time.
-    background: root.cell.index >= 0 ? Courses.tone-color(root.tone)
+    background: root.cell.index >= 0 ? CourseColors.fill(root.tone)
         : root.cell.left ? Theme.row-to-handle
         : root.cell.vacant ? transparent : Theme.surface;
-    border-width: root.cell.moved || root.cell.left ? Theme.tag-outline : root.cell.vacant ? Theme.thin-outline-width : 0;
-    border-color: root.cell.moved || root.cell.left ? Theme.primary-button : Theme.thin-outline;
-    property <color> ink: root.tone == 4 ? Theme.rank-text : Theme.tag-background;
+    property <bool> outlined: root.cell.index >= 0 && CourseColors.needs-outline(root.tone, Theme.dark);
+    border-width: root.cell.moved || root.cell.left ? Theme.tag-outline : root.cell.vacant || root.outlined ? Theme.thin-outline-width : 0;
+    border-color: root.cell.moved || root.cell.left ? Theme.primary-button : root.outlined ? Theme.course-black-outline : Theme.thin-outline;
+    property <color> ink: CourseColors.ink(root.tone);
     // The name, then the first name, cut when too long.
     VerticalLayout {
         padding-left: Theme.frise-cell-padding;
@@ -975,7 +978,7 @@ component CourseItem inherits Rectangle {
         min-height: Theme.zone;
         if root.tone >= 0: VerticalLayout {
             alignment: center;
-            CourseChip { tone: root.tone; }
+            CourseChip { tone: root.tone; on-dark: Theme.dark || root.active; }
         }
         VerticalLayout {
             horizontal-stretch: 1;
@@ -1020,7 +1023,7 @@ component StartsPanel inherits Sheet {
             for course in Starts.courses: CourseItem {
                 name: course.name;
                 detail: course.detail;
-                tone: course.index;
+                tone: course.tone;
                 active: Starts.active-group < 0 && Starts.active-course == course.index;
                 clicked => { Starts.select-course(course.index); }
             }
