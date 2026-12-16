@@ -2,6 +2,7 @@
 // Rust gives the rows, already sorted and filtered, and draws the start times.
 
 import { Theme } from "../theme.slint";
+import { SelectedOutline } from "../components/card.slint";
 import { CourseChip, CourseColors } from "../course-colors.slint";
 import { LayoutMode } from "../navigation.slint";
 import { InputField } from "../components/field.slint";
@@ -433,7 +434,7 @@ component StartLine inherits VerticalLayout {
     RowLine { }
     Rectangle {
         min-height: Theme.zone;
-        background: root.entry.selected ? Theme.row-selected : root.entry.old-time != "" ? Theme.row-to-handle : transparent;
+        background: root.entry.old-time != "" ? Theme.row-to-handle : transparent;
         if root.entry.index >= 0: TouchArea {
             mouse-cursor: pointer;
             clicked => { Starts.select-row(root.entry.index); }
@@ -483,6 +484,7 @@ component StartLine inherits VerticalLayout {
                 RowButton { label: "Réserver…"; }
             }
         }
+        if root.entry.selected: SelectedOutline { }
     }
 }
 
@@ -599,7 +601,7 @@ component StartsList {
                 RowLine { }
                 Rectangle {
                     min-height: Theme.zone;
-                    background: row.selected ? Theme.row-selected : row.old-time != "" ? Theme.row-to-handle : transparent;
+                    background: row.old-time != "" ? Theme.row-to-handle : transparent;
                     if row.index >= 0: TouchArea {
                         clicked => { Starts.select-row(row.index); }
                     }
@@ -655,6 +657,7 @@ component StartsList {
                         }
                         if row.index < 0: RowButton { label: "Réserver…"; }
                     }
+                    if row.selected: SelectedOutline { }
                 }
             }
         }

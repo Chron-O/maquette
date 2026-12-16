@@ -404,13 +404,17 @@ component DemoPanel {
         if Navigation.in-event: SecondaryButton {
             label: Readers.finish.length > 0 && Readers.finish[0].mode == ReaderMode.unplugged
                 ? "Rebrancher Arrivée 1" : "Débrancher Arrivée 1";
-            clicked => { Demo.toggle-unplugged(); }
+            clicked => { Demo.toggle-unplugged(0); }
+        }
+        if Navigation.cards-page || Navigation.stations-page: SecondaryButton {
+            label: Readers.free.mode == ReaderMode.unplugged ? "Rebrancher le lecteur" : "Débrancher le lecteur";
+            clicked => { Demo.toggle-unplugged(Readers.free.index); }
         }
         if Navigation.cards-page: DemoLabel { text: "Lecture"; }
-        if Navigation.cards-page: SecondaryButton {
-            label: "Lire une puce";
-            clicked => { Demo.read-card(); }
-        }
+        if Navigation.cards-page: SecondaryButton { label: "Lire une puce"; clicked => { Demo.read-card(0); } }
+        if Navigation.cards-page: SecondaryButton { label: "Puce inconnue"; clicked => { Demo.read-card(1); } }
+        if Navigation.cards-page: SecondaryButton { label: "Puce retirée trop tôt"; clicked => { Demo.read-card(2); } }
+        if Navigation.cards-page: SecondaryButton { label: "Puce qui ne se lit pas"; clicked => { Demo.read-card(3); } }
         DemoLabel { text: "Appareil"; }
         Tabs {
             tabs: Demo.devices;
@@ -839,7 +843,10 @@ export component App inherits Window {
 
     demo-button := SecondaryButton {
         x: root.left-margin;
-        y: root.height - self.height - max(band-zone.height, root.safe-area-insets.bottom) - Theme.space;
+        // Under the panel, at the left of the band: never over a reader and its bar.
+        property <bool> beside-band: root.layout-mode != LayoutMode.narrow && band-zone.height > 0;
+        y: self.beside-band && !Navigation.live-open ? band-zone.y + Theme.space-small
+            : root.height - self.height - max(self.beside-band ? 0px : band-zone.height, root.safe-area-insets.bottom) - Theme.space;
         height: Theme.zone;
         label: "Démo";
         clicked => { root.demo-open = !root.demo-open; }

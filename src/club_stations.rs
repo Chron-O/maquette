@@ -5,6 +5,7 @@ use crate::cards::plural;
 use crate::home::badge;
 use crate::test_data::{CLOCK_MAX_GAP, Generated, Kind, Label, StockState, StockStation, UNIDENTIFIED_PARK};
 use crate::{ActiveFilter, App, FilterChoice, FilterGroup, BatteryDueItem, CardAction, CardEntry, CardParkItem, ClubStationRow, ClubStations, LiveFilter, model, StatBlock};
+use crate::visits::Report;
 use slint::{ComponentHandle, SharedString};
 
 const FILTERS: [&str; 6] = ["Tous", "En service", "À vérifier", "Pile à changer", "En réparation", "Perdus"];
@@ -23,7 +24,6 @@ pub struct ClubStationsState {
     search: String,
     selected: Option<u32>,
     to_confirm: Option<StockState>,
-    last_read: Option<u32>,
 }
 
 fn state_label(state: StockState) -> Label {
@@ -157,12 +157,26 @@ impl ClubStationsState {
         self.to_confirm = None;
     }
 
-    pub fn read(&mut self, data: &mut Generated) {
-        // The station read is chosen: its detail opens, its row is selected (encart-lecture.md § 8).
-        if let Some(serial) = data.read_stock_station() {
-            self.open_station(data, serial);
-            self.last_read = Some(serial);
-        }
+    // The station read is chosen: its detail opens, its row is selected (encart-lecture.md § 8).
+    // The time, the battery and the note are in the detail.
+    pub fn read(&mut self, data: &mut Generated) -> Report {
+        let Some(serial) = data.read_stock_station() else { return Report::default() };
+        self.open_station(data, serial);
+        data.stock_station(serial).map_or(Report::default(), |station| {
+            let battery = station.state == StockState::BatteryDue || station.old_battery() || station.low_charge();
+            Report {
+                unknown: false,
+                code: station.code.clone(),
+                identity: format!("n° {serial}"),
+                verdict: match (battery, station.clock_off()) {
+                    (true, true) => "Pile et heure à voir",
+                    (true, false) => "Pile à changer",
+                    (false, true) => "Heure à régler",
+                    (false, false) => "OK",
+                }
+                .into(),
+            }
+        })
     }
 
     pub fn act(&mut self, data: &mut Generated, id: i32) {
@@ -318,31 +332,7 @@ impl ClubStationsState {
                 .collect(),
         ));
 
-        self.show_reading(&page, data);
         self.show_detail(&page, data);
-    }
-
-    // Three lines (encart-lecture.md § 8): the code, who it is, what is wrong. The time, the
-    // battery and the note are in the detail.
-    fn show_reading(&self, page: &ClubStations, data: Option<&Generated>) {
-        let found = self.last_read.and_then(|serial| {
-            let data = data?;
-            let station = data.stock_station(serial)?;
-            let park = data.station_parks.iter().find(|p| p.stations.iter().any(|s| s.serial == serial))?;
-            Some((station, park.name))
-        });
-        page.set_has_reading(found.is_some());
-        let Some((station, park)) = found else { return };
-        page.set_read_code(station.code.as_str().into());
-        page.set_read_identity(format!("n° {} · {} · {park}", station.serial, station.kind).into());
-        let mut verdict = Vec::new();
-        if station.state == StockState::BatteryDue || station.old_battery() || station.low_charge() {
-            verdict.push("Pile à changer");
-        }
-        if station.clock_off() {
-            verdict.push("Heure à régler");
-        }
-        page.set_read_verdict(if verdict.is_empty() { "OK".into() } else { verdict.join(" · ").into() });
     }
 
     fn show_detail(&self, page: &ClubStations, data: Option<&Generated>) {

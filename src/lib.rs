@@ -19,6 +19,7 @@ mod runner_base;
 mod starts;
 mod stations;
 mod test_data;
+mod visits;
 
 use device::Device;
 use navigation::Navigator;
@@ -26,7 +27,8 @@ use slint::{ComponentHandle, Model, ModelRc, Timer, TimerMode, VecModel};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
-use test_data::{CURRENT_EVENT, Generated};
+use test_data::{CURRENT_EVENT, FREE_READER, Generated};
+use visits::{Course, Object};
 
 
 fn model<T: Clone + 'static>(rows: Vec<T>) -> ModelRc<T> {
@@ -71,6 +73,48 @@ impl AppState {
         self.cards.show(window, self.data.as_ref());
         self.club_stations.show(window, self.data.as_ref());
         self.runner_base.show(window, self.data.as_ref());
+    }
+
+    // One step on the readers. What has just been read goes to its page.
+    fn advance_readers(&mut self, window: &App) {
+        let Some(data) = self.data.as_mut() else { return };
+        let (changed, read) = data.advance_readers();
+        for &reader in &read {
+            let Some(object) = data.visits[reader].as_ref().map(|v| v.object) else { continue };
+            let report = match object {
+                Object::RunnerCard => {
+                    data.runner_card_read(reader);
+                    continue;
+                }
+                Object::LoanCard => self.cards.read(data),
+                Object::UnknownCard => self.cards.read_unknown(data),
+                Object::ClubStation => self.club_stations.read(data),
+                Object::EventStation => {
+                    let Some(event) = self.navigator.event() else { continue };
+                    let punches = data.random_punches();
+                    self.stations.read_next(&mut data.events[event], punches)
+                }
+            };
+            // Nothing was left to read on that page.
+            if report.code.is_empty() {
+                data.take_off(reader);
+            } else {
+                data.report(reader, report);
+            }
+        }
+        if !read.is_empty() {
+            self.show(window);
+        } else if changed {
+            readers::show(window, self.data.as_ref());
+            equipment::show(window, self.data.as_ref());
+        }
+    }
+
+    // The free reader follows the page: what was on it stays behind.
+    fn free_reader(&mut self) {
+        if let Some(data) = self.data.as_mut() {
+            data.take_off(FREE_READER);
+        }
     }
 
     fn start_test_data(&mut self, seed: u64) {
@@ -152,6 +196,7 @@ fn connect_navigation(window: &App, state: &Rc<RefCell<AppState>>) {
             let mut state = state.borrow_mut();
             state.navigator.open_event(i as usize);
             state.reset_event_states();
+            state.free_reader();
             if let Some(window) = weak.upgrade() {
                 state.show(&window);
             }
@@ -164,6 +209,7 @@ fn connect_navigation(window: &App, state: &Rc<RefCell<AppState>>) {
         let mut state = state_for_page.borrow_mut();
         state.navigator.open_club_page(page as usize);
         state.reset_club_states();
+        state.free_reader();
         if let Some(window) = weak.upgrade() {
             state.show(&window);
         }
@@ -174,6 +220,7 @@ fn connect_navigation(window: &App, state: &Rc<RefCell<AppState>>) {
         let mut state = state_for_tab.borrow_mut();
         state.navigator.select_tab(tab as usize);
         state.live.leave();
+        state.free_reader();
         if let Some(window) = weak.upgrade() {
             state.show(&window);
         }
@@ -383,25 +430,17 @@ fn connect_stations(window: &App, state: &Rc<RefCell<AppState>>) {
     page.on_add_row(on_data_click(window, state, |s, data, event, i: i32| s.add_to_event(&mut data.events[event], i as usize)));
     let alert = on_data_click(window, state, |s, data, event, _: ()| s.alert_action(&mut data.events[event]));
     page.on_alert_action(move || alert(()));
-    let read = on_data_click(window, state, |s, data, event, _: ()| {
-        let punches = data.random_punches();
-        s.read_next(&mut data.events[event], punches);
-    });
-    // The same button of the Démo panel reads a station of the club on its page.
-    let (weak, state_for_read) = (window.as_weak(), state.clone());
+    // The Démo panel puts a station on the reader: one of the event, or of the club on its page.
+    let state = state.clone();
+    let weak = window.as_weak();
     window.global::<Demo>().on_read_station(move || {
-        if !state_for_read.borrow().navigator.on_stations_page() {
-            read(());
-            return;
-        }
-        {
-            let app = &mut *state_for_read.borrow_mut();
-            if let Some(data) = app.data.as_mut() {
-                app.club_stations.read(data);
-            }
+        let app = &mut *state.borrow_mut();
+        let object = if app.navigator.on_stations_page() { Object::ClubStation } else { Object::EventStation };
+        if let Some(data) = app.data.as_mut() {
+            data.put_on(FREE_READER, object, Course::Read);
         }
         if let Some(window) = weak.upgrade() {
-            state_for_read.borrow().show(&window);
+            app.show(&window);
         }
     });
 }
@@ -556,9 +595,19 @@ fn connect_cards(window: &App, state: &Rc<RefCell<AppState>>) {
     page.on_act(on_data_click(window, state, |c, data, id: i32| c.act(data, id)));
     let confirm = on_data_click(window, state, |c, data, _: ()| c.confirm(data));
     page.on_confirm(move || confirm(()));
-    // The Démo panel puts a card of the stock on the reader.
-    let read = on_data_click(window, state, |c, data, _: ()| c.read(data));
-    window.global::<Demo>().on_read_card(move || read(()));
+    page.on_ignore_card(on_click(window, state, |c, number: i32| c.ignore_card(number as u32)));
+    let add = on_data_click(window, state, |c, data, (number, park): (i32, i32)| c.add_card(data, number as u32, park as usize));
+    page.on_add_card(move |number, park| add((number, park)));
+    // The Démo panel puts a card on the reader.
+    window.global::<Demo>().on_read_card(on_data_click(window, state, |_, data, kind: i32| {
+        let (object, course) = match kind {
+            0 => (Object::LoanCard, Course::Read),
+            1 => (Object::UnknownCard, Course::Read),
+            2 => (Object::LoanCard, Course::TakenOffEarly),
+            _ => (Object::LoanCard, Course::NeverRead),
+        };
+        data.put_on(FREE_READER, object, course);
+    }));
 }
 
 fn connect_club_stations(window: &App, state: &Rc<RefCell<AppState>>) {
@@ -737,11 +786,10 @@ fn connect_readers(window: &App, state: &Rc<RefCell<AppState>>) {
             equipment.set_open_screen(equipment.get_screens().row_count() as i32 - 1);
         }
     });
-    let unplug = on_reader(window, state, Generated::toggle_unplugged);
-    window.global::<Demo>().on_toggle_unplugged(move || unplug(0));
+    window.global::<Demo>().on_toggle_unplugged(on_reader(window, state, Generated::toggle_unplugged));
 }
 
-fn connect_demo(window: &App, state: &Rc<RefCell<AppState>>) -> (Rc<Cell<Device>>, Rc<Timer>) {
+fn connect_demo(window: &App, state: &Rc<RefCell<AppState>>) -> (Rc<Cell<Device>>, [Rc<Timer>; 2]) {
     let choice = Rc::new(Cell::new(Device::Auto));
     let demo = window.global::<Demo>();
     demo.set_devices(model(Device::ALL.iter().map(|d| word(d.label())).collect()));
@@ -757,6 +805,8 @@ fn connect_demo(window: &App, state: &Rc<RefCell<AppState>>) -> (Rc<Cell<Device>
 
     demo.set_test_data_options(model(vec![word("Arrêt"), word("Marche")]));
     let readings = Rc::new(Timer::default());
+    let steps = Rc::new(Timer::default());
+    let steps_for_switch = steps.clone();
     let (weak, state_for_switch, readings_for_switch) = (window.as_weak(), state.clone(), readings.clone());
     demo.on_select_test_data(move |i| {
         let Some(window) = weak.upgrade() else { return };
@@ -778,13 +828,21 @@ fn connect_demo(window: &App, state: &Rc<RefCell<AppState>>) -> (Rc<Cell<Device>
                     state.show(&window);
                 }
             });
+            // The readers go faster than the clock: their bars follow the blocks read.
+            let (weak, state) = (window.as_weak(), state_for_switch.clone());
+            steps_for_switch.start(TimerMode::Repeated, visits::STEP, move || {
+                if let Some(window) = weak.upgrade() {
+                    state.borrow_mut().advance_readers(&window);
+                }
+            });
         } else {
             readings_for_switch.stop();
+            steps_for_switch.stop();
             state_for_switch.borrow_mut().stop_test_data();
         }
         state_for_switch.borrow().show(&window);
     });
-    (choice, readings)
+    (choice, [readings, steps])
 }
 
 pub fn run() -> Result<(), slint::PlatformError> {
@@ -800,7 +858,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
     connect_club_stations(&window, &state);
     connect_runner_base(&window, &state);
     connect_readers(&window, &state);
-    let (choice, _readings) = connect_demo(&window, &state);
+    let (choice, _timers) = connect_demo(&window, &state);
     state.borrow().show(&window);
 
     let weak = window.as_weak();

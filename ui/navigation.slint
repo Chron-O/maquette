@@ -32,8 +32,8 @@ export global Demo {
     callback select-device(int);
     callback select-test-data(int);
     callback read-station();
-    callback read-card();
-    callback toggle-unplugged();   // unplugs or plugs back the first finish reader
+    callback read-card(int);       // 0 of the club, 1 unknown, 2 taken off too early, 3 never read
+    callback toggle-unplugged(int);   // unplugs or plugs back this reader
 }
 
 export enum LayoutMode { narrow, medium, wide }

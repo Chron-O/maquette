@@ -111,7 +111,7 @@ export global Equipment {
         if reader.mode == ReaderMode.reading {
             return { word: "Lecture en cours", state: Theme.in-progress, dot: true };
         }
-        return { word: "Prêt", state: Theme.valid, icon: Icons.check };
+        return { word: reader.mode == ReaderMode.read ? "Lu" : "Prêt", state: Theme.valid, icon: Icons.check };
     }
 }
 

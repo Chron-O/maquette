@@ -18,6 +18,17 @@ Chaque écran : 3 dispositions (étroite, moyenne, large), tactile et souris, cl
 | 10 | Coureurs et clubs (base fédérale) | à revoir par Robin (volet, tête de carte et bande du bas, 12/11) ; avant : accepté par Robin sans relecture détaillée ; import FFCO, contrôle des doublons, fusion et modification à faire plus tard |
 
 
+## Écarts décidés avec le vrai code (Robin, 13/12/2026 ; VIEW-012, OQ-5)
+La charte et la maquette reprennent les widgets essayés par Robin dans Chron'O : à relire dans la maquette.
+- **Rouge des pastilles** : `#C22418` en clair.
+- **Ligne sélectionnée** : contour de 2 px, la ligne garde sa teinte ; tous les tableaux et listes, postes de Circuits compris (avant : fond rose pâle).
+- **Lecteur** : deux zones, barre qui suit les blocs lus, plus de bouton ni de liseré orange. Dans le Direct sur téléphone, le nom seul, sans « Prêt » ni « Lecture… ».
+- **Puce inconnue** (Puces de prêt) : sa ligne « Inconnue » en haut du tableau, avec « Ajouter ▾ » (choix du parc) et « Ignorer » ; elle reste jusqu'au choix. Place confirmée par Robin le 13/12/2026 (proposée par VIEW-009, R4).
+- **Générateur** : une puce posée se lit en quatre blocs de 0,5 s, puis sa lecture arrive dans le Direct ; certaines sont retirées trop tôt ou ne se lisent pas. Panneau Démo, sur Puces de prêt : lire une puce, puce inconnue, puce retirée trop tôt, puce qui ne se lit pas. Durées inventées.
+- **Bouton Démo** : descendu sous le volet sur les écrans larges, il cachait la barre du lecteur.
+- **Lecteur débranché** : dans la colonne (260 px), « Rebranchez-le » est coupé à côté de « Débranché ». Laissé ainsi (Robin, 14/12/2026).
+- **Captures** : pas encore refaites, à faire après la validation de Robin.
+
 ## Volet, tête de carte, blocs de chiffres (briefs Cowork des 11 et 12/11/2026)
 Règle « une place par fonction » dans `CLAUDE.md` § Placement ; charte mise à jour le 12/11 (bouton de ligne, « Pas encore parti », Absent en Inactif, Disqualifié en Problème, icônes `lock` et `search`).
 - **Tous les écrans larges** : tête de carte en bande à part (ajout à gauche, affichages au centre, alerte · Filtres · recherche à droite) ; lecteur en tuile à part, en bas à gauche sous le volet ; bande du bas sous le contenu seulement, qui compte ce qui est affiché ; choix principal du volet un cran plus grand ; bouton de ligne unique (`RowButton`) ; blocs de chiffres en bas du volet (4 au plus, 2 si la fenêtre est basse).
@@ -245,7 +256,7 @@ Appliqué aux écrans 2 à 10 : bulle d'onglets à cheval sur l'en-tête, langue
 ### Écarts et points ouverts de l'écran 9
 - **Nom** : « Boîtiers » comme le prototype ; la spec dit « Gestion des boîtiers ». Le titre est le même que l'onglet d'un événement.
 - **Reportés** : déroulé de l'inventaire, Afficher la mémoire, Ajouter à une course, Reconfigurer, cocher plusieurs boîtiers et Déplacer vers, changer un boîtier de parc, créer ou supprimer un parc, modifier la note à la main, tri par les titres, choix de l'année dans Pile changée.
-- **Encart de lecture** : montre l'heure, la pile et la note, pas la mémoire ni le mode. Pas de boîtier inconnu à la lecture : la démonstration lit seulement les boîtiers du stock. Il garde le dernier boîtier lu, sans limite de 30 s.
+- **Encart de lecture** : montre l'heure, la pile et la note, pas la mémoire ni le mode. Pas de boîtier inconnu à la lecture : la démonstration lit seulement les boîtiers du stock. Le boîtier lu s'efface une fois retiré.
 - **Réglages** : seulement la description du parc, vide sans générateur.
 - **Pile à changer** : Perdu… et Détruit… ajoutés à Pile changée…, pour pouvoir encore déclarer le boîtier.
 - **En réparation** : direct, sans date ni lieu demandés.

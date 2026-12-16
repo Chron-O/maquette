@@ -6,9 +6,13 @@
 // CAPTURE_CLICKS="x,y;x,y" clicks these points first, to test the navigation without a mouse;
 // "~x,y,dy" scrolls by dy points there instead (a negative dy goes down the page).
 // CAPTURE_AFTER_MS takes the image that long after the last step, in the middle of an animation.
+// CAPTURE_READER=unplugged unplugs the readers; read|unknown|early|never puts a card (or a station, on its pages) on the readers;
+// with CAPTURE_AFTER_MS, the image comes that long after it was put there.
 // Without these arguments, the app starts normally.
 
 use crate::device::{self, Device};
+use crate::test_data::FREE_READER;
+use crate::visits::{Course, Object, STEP};
 use crate::{App, AppState, Theme, ThemeMode};
 use slint::platform::{PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition};
@@ -69,6 +73,11 @@ pub fn prepare(window: &App, state: &Rc<RefCell<AppState>>, choice: &Rc<Cell<Dev
         Some("club") => state_now.navigator.open_club_page(index),
         _ => {}
     }
+    let reader = std::env::var("CAPTURE_READER").ok();
+    if let Some(kind) = &reader {
+        put_on_readers(&mut state_now, kind);
+        follow_readers(window, state);
+    }
     state_now.show(window);
 
     // Clicks one point after the other, then leaves time for the screen to update.
@@ -96,7 +105,7 @@ pub fn prepare(window: &App, state: &Rc<RefCell<AppState>>, choice: &Rc<Cell<Dev
     // CAPTURE_AFTER_MS: the image this many milliseconds after the last step, to see an animation.
     let after = std::env::var("CAPTURE_AFTER_MS").ok().and_then(|ms| ms.parse().ok()).map(std::time::Duration::from_millis);
     let click_time = match after {
-        Some(after) if !clicks.is_empty() => WAIT * clicks.len() as u32 + after,
+        Some(after) if !clicks.is_empty() || reader.is_some() => WAIT * clicks.len() as u32 + after,
         _ => WAIT * (clicks.len() as u32 + 2),
     };
     for (i, (position, scroll)) in clicks.into_iter().enumerate() {
@@ -130,6 +139,42 @@ pub fn prepare(window: &App, state: &Rc<RefCell<AppState>>, choice: &Rc<Cell<Dev
         .expect("saving failed");
         slint::quit_event_loop().unwrap();
     });
+}
+
+// On the first finish reader, and on the free one.
+fn put_on_readers(state: &mut AppState, kind: &str) {
+    let course = match kind {
+        "early" => Course::TakenOffEarly,
+        "never" => Course::NeverRead,
+        _ => Course::Read,
+    };
+    let free = match (state.navigator.event(), state.navigator.on_stations_page()) {
+        (Some(_), _) => Object::EventStation,
+        (None, true) => Object::ClubStation,
+        _ if kind == "unknown" => Object::UnknownCard,
+        _ => Object::LoanCard,
+    };
+    if let Some(data) = state.data.as_mut() {
+        if kind == "unplugged" {
+            data.toggle_unplugged(0);
+            data.toggle_unplugged(FREE_READER);
+            return;
+        }
+        data.put_on(0, Object::RunnerCard, course);
+        data.put_on(FREE_READER, free, course);
+    }
+}
+
+// As in the app: the readers advance step by step, until the image is taken.
+fn follow_readers(window: &App, state: &Rc<RefCell<AppState>>) {
+    let (weak, state) = (window.as_weak(), state.clone());
+    let timer = slint::Timer::default();
+    timer.start(slint::TimerMode::Repeated, STEP, move || {
+        if let Some(window) = weak.upgrade() {
+            state.borrow_mut().advance_readers(&window);
+        }
+    });
+    std::mem::forget(timer);   // the app quits right after the image
 }
 
 // The window in the app's own points, whatever scale the system gives the window: a forced scale

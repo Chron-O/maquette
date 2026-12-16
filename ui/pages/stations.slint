@@ -2,6 +2,7 @@
 // whose state moves on as stations are checked before the race and collected after it.
 
 import { Theme } from "../theme.slint";
+import { SelectedOutline } from "../components/card.slint";
 import { CourseChip } from "../course-colors.slint";
 import { LayoutMode } from "../navigation.slint";
 import { InputField } from "../components/field.slint";
@@ -13,7 +14,7 @@ import { Badge, Home } from "home.slint";
 import { ActiveFilter, BottomDetail, FilterButton, FilterGroup, FiltersContent, Sheet, SideDetail, Unfold } from "../components/zones.slint";
 import { AlertPill, BubbleFrame, BubbleLabel, Courses, HighlightChip, RowLine, SearchToggle, SmallText, SummaryZone, Switch } from "courses.slint";
 import { Cell, Participants, StatBlock, StatTile, Title } from "participants.slint";
-import { ReaderTile, ReaderState, Readers } from "../components/reader-tile.slint";
+import { ReaderTile, Readers } from "../components/reader-tile.slint";
 
 export struct CourseMark {
     letter: string,
@@ -221,7 +222,7 @@ component StationsTable {
                         if n > 0: RowLine { }
                         Rectangle {
                             min-height: Theme.zone;
-                            background: row.selected ? Theme.row-selected : row.to-handle ? Theme.row-to-handle : transparent;
+                            background: row.to-handle ? Theme.row-to-handle : transparent;
                             TouchArea {
                                 mouse-cursor: pointer;
                                 clicked => { Stations.select-row(row.index); }
@@ -269,6 +270,7 @@ component StationsTable {
                                     can-add: row.can-add;
                                 }
                             }
+                            if row.selected: SelectedOutline { last: n == Stations.rows.length - 1; }
                         }
                     }
                 }
@@ -284,7 +286,7 @@ component StationsList {
             if n > 0: RowLine { }
             Rectangle {
                 min-height: Theme.zone;
-                background: row.selected ? Theme.row-selected : row.to-handle ? Theme.row-to-handle : transparent;
+                background: row.to-handle ? Theme.row-to-handle : transparent;
                 TouchArea {
                     clicked => { Stations.select-row(row.index); }
                 }
@@ -323,6 +325,7 @@ component StationsList {
                         }
                     }
                 }
+                if row.selected: SelectedOutline { last: n == Stations.rows.length - 1; }
             }
         }
     }
@@ -523,12 +526,7 @@ component StationsContent {
 // the reading card, above the table (prototype: tile(3) and bxBig).
 component StationsReader inherits ReaderTile {
     reader: Readers.free;
-    with-result: true;
     stations: true;
-    message: "Posez un boîtier sur la station";
-    state: Stations.reading ? ReaderState.read : ReaderState.waiting;
-    code: Stations.reading-code;
-    verdict: Stations.reading-label;
 }
 
 // While collecting: the stations worth reading to settle a doubt, ticked once read.

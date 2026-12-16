@@ -2,6 +2,7 @@
 // already sorted and filtered; this file shows them and sends the clicks back.
 
 import { Theme } from "../theme.slint";
+import { SelectedOutline } from "../components/card.slint";
 import { CourseChip, CourseColors } from "../course-colors.slint";
 import { LayoutMode } from "../navigation.slint";
 import { Icons } from "../components/icons.slint";
@@ -855,7 +856,6 @@ component ControlsTable {
                         RowLine { }
                         Rectangle {
                             min-height: Theme.zone;
-                            background: entry.selected ? Theme.control-selected : transparent;
                             TouchArea {
                                 mouse-cursor: pointer;
                                 clicked => { Courses.select-control(entry.code); }
@@ -893,6 +893,7 @@ component ControlsTable {
                                     wrap: word-wrap;
                                 }
                             }
+                            if entry.selected: SelectedOutline { }
                         }
                     }
                     RowLine { }
@@ -915,7 +916,6 @@ component ControlsList {
             if n > 0: RowLine { }
             Rectangle {
                 min-height: Theme.zone;
-                background: entry.selected ? Theme.control-selected : transparent;
                 TouchArea {
                     clicked => { Courses.select-control(entry.code); }
                 }
@@ -951,6 +951,7 @@ component ControlsList {
                         vertical-alignment: center;
                     }
                 }
+                if entry.selected: SelectedOutline { last: n == Courses.rows.length - 1; }
             }
         }
     }
@@ -1583,7 +1584,6 @@ component StopsList {
             RowLine { }
             Rectangle {
                 min-height: Theme.zone;
-                background: stop.selected ? Theme.control-selected : transparent;
                 TouchArea {
                     mouse-cursor: pointer;
                     clicked => { Courses.select-stop(i); }
@@ -1612,6 +1612,7 @@ component StopsList {
                         OtherMarks { tones: stop.others; }
                     }
                 }
+                if stop.selected: SelectedOutline { }
             }
         }
         RowLine { }
@@ -2696,6 +2697,7 @@ export component CoursesSettings {
 
 // One choice of a small menu. `danger`: in red, with its word saying what it does.
 export component MenuItem inherits Rectangle {
+    callback picked();
     in property <string> text;
     in property <bool> danger;
 
@@ -2705,7 +2707,10 @@ export component MenuItem inherits Rectangle {
     accessible-label: root.text;
     zone := TouchArea {
         mouse-cursor: pointer;
-        clicked => { Courses.close-bubble(); }
+        clicked => {
+            Courses.close-bubble();
+            root.picked();
+        }
     }
     HorizontalLayout {
         padding-left: Theme.space-medium;

@@ -1,15 +1,19 @@
-// The reader tile (prototype: tile, .tile): one dark green tile wherever a reader is shown.
-// Line 1 names the reader and its serial number, with its pin; line 2 says what it does now.
-// In a left panel, a zone of fixed height comes under the two lines (the medium format):
-// the tile never changes height with its state (encart-lecture.md § 11).
+// The readers, wherever one is shown (Robin, 13/12; the drawings of VIEW-012 R10): one dark green
+// tile, its compact form, and a small one for a bar. None ever changes size with what the reader
+// does. A reader shows what it does now and asks nothing: what to do with an unknown card is
+// settled in the row of the table.
 
 import { Theme } from "../theme.slint";
 import { Icons } from "icons.slint";
 import { ReaderRings } from "dot.slint";
-import { PrimaryButton, SecondaryButton } from "buttons.slint";
 
-// What a reader is doing. `none`: no reader there (no test data).
-export enum ReaderMode { none, ready, reading, unplugged }
+// What a reader does now. `none`: no reader there (no test data). `reading`: a card is on it, not
+// read yet; `read`: it is read, and still there.
+export enum ReaderMode { none, ready, reading, read, unplugged }
+
+// The card on the reader, or the last one when it has just left. `unknown`: read, but known
+// nowhere; `missed`: not read, taken off too early or tried for long. Both amber.
+export enum ReadingState { waiting, read, unknown, missed }
 
 export struct ReaderInfo {
     index: int,        // to pin it
@@ -17,6 +21,11 @@ export struct ReaderInfo {
     serial: string,    // "n° 539154"
     pinned: bool,      // a window waiting for a card does not take it by itself
     mode: ReaderMode,
+    progress: float,   // reading: the blocks read, from 0 to 1; lower than before: a new try
+    state: ReadingState,
+    code: string,      // the number of the card, or « Puce pas lue »
+    identity: string,  // who or what it is
+    verdict: string,   // or why it is not read
 }
 
 // The readers of this device, given by Rust.
@@ -26,34 +35,150 @@ export global Readers {
     in property <ReaderInfo> free;       // a free reader (Boîtiers, club pages)
     callback toggle-pin(int);
 
-    public pure function state-word(reader: ReaderInfo) -> string {
+    // What the reader does.
+    public pure function status(reader: ReaderInfo, stations: bool) -> string {
         if reader.mode == ReaderMode.unplugged {
-            return "Débranché : rebranchez le câble USB";
+            return "Débranché";
         }
         if reader.mode == ReaderMode.reading {
-            return "Lecture en cours…";
+            return reader.state != ReadingState.missed ? "Lecture en cours…"
+                : stations ? "Toujours pas lu" : "Toujours pas lue";
         }
+        if reader.mode == ReaderMode.read {
+            return "Lu";
+        }
+        return reader.mode == ReaderMode.ready ? "Prêt" : "Aucun lecteur";
+    }
+
+    // What to do, beside it: nothing while reading.
+    public pure function message(reader: ReaderInfo, stations: bool) -> string {
         if reader.mode == ReaderMode.ready {
-            return "Prêt";
+            return stations ? "Posez un boîtier" : "Posez une puce";
         }
-        return "Aucun lecteur branché";
+        if reader.mode == ReaderMode.read {
+            return stations ? "Retirez le boîtier" : "Retirez la puce";
+        }
+        return reader.mode == ReaderMode.unplugged ? "Rebranchez-le" : "";
     }
 }
 
-// What was read, in the result zone.
-export enum ReaderState {
-    waiting,   // nothing read yet: the message
-    read,      // the number in big, the identity and the verdict
-    unknown,   // the same in amber: "à ranger"
+// The target in the color of what the reader does.
+component ReaderTarget inherits ReaderRings {
+    in property <ReaderMode> mode;
+
+    tone: root.mode == ReaderMode.unplugged ? Theme.reader-error
+        : root.mode == ReaderMode.none ? Theme.reader-none-text
+        : root.stations ? Theme.reader-stations
+        : Theme.reader-ring;
+    still: root.mode != ReaderMode.ready;
+    crossed: root.mode == ReaderMode.unplugged || root.mode == ReaderMode.none;
 }
 
-// The pin of a reader: pinned in full, not pinned faint, so that it stays findable.
+// The bar of a reader. It follows what is read of the card, sliding from one
+// block to the next, and starts again with each new try; it stays full while
+// the card, once read, is still there; it empties when the card has left. It
+// also times what the tile says of the card: see `shows-card` and `strength`.
+component ReadingBar inherits Rectangle {
+    in property <ReaderMode> mode;
+    // See `ReaderInfo`.
+    in property <float> progress;
+    in property <ReadingState> state;
+    in property <bool> stations;
+
+    // The card, or the last one, is to be shown.
+    out property <bool> shows-card: root.mode == ReaderMode.read ? root.state != ReadingState.waiting
+        : root.mode == ReaderMode.reading ? root.state == ReadingState.missed
+        : root.leaving;
+    // What is left of the last card, from 1 to 0: it fades as the bar empties.
+    out property <float> strength: !root.leaving || Theme.reduced-motion ? 1
+        : Math.max(0, 1 - (animation-tick() - root.since) / Theme.reader-hold);
+
+    property <bool> leaving: root.left && root.mode == ReaderMode.ready && root.state != ReadingState.waiting;
+    property <bool> left;
+    property <duration> since;
+    // How far the bar goes, and where it started to empty once the card has left.
+    property <float> filled;
+    property <duration> slide;
+    animate filled { duration: root.slide; }
+    // What the bar already follows, and since when.
+    property <float> followed;
+    property <duration> followed-since;
+    property <ReaderMode> previous;
+    property <color> tone: root.state == ReadingState.missed ? Theme.reader-unknown
+        : root.stations ? Theme.reader-stations
+        : Theme.reader-ring;
+
+    function move(from: float, to: float, time: duration) {
+        root.slide = 0ms;
+        root.filled = from;
+        root.slide = time;
+        root.filled = to;
+    }
+    // The next block should take as long as the last one: the bar reaches this
+    // block when the next one comes, and goes on without a stop.
+    function block-time() -> duration {
+        return Math.clamp(animation-tick() - root.followed-since, Theme.reading-slide-duration, Theme.reading-slide-longest);
+    }
+    // The mode and the progress often change together: the first call follows
+    // both, the second one finds nothing new.
+    function follow() {
+        if (root.mode != root.previous) {
+            if (root.mode == ReaderMode.reading) {
+                root.move(0, root.progress, Theme.reading-slide-duration);
+                root.followed-since = animation-tick();
+            } else if (root.mode == ReaderMode.read) {
+                root.move(root.previous == ReaderMode.reading ? root.filled : 1, 1, Theme.reading-slide-duration);
+            } else {
+                root.move(root.filled, root.filled, 0ms);
+            }
+            root.left = root.previous == ReaderMode.reading || root.previous == ReaderMode.read;
+            root.since = animation-tick();
+            root.previous = root.mode;
+        } else if (root.mode == ReaderMode.reading && root.progress != root.followed) {
+            root.move(root.progress < root.followed ? 0 : root.filled, root.progress, root.block-time());
+            root.followed-since = animation-tick();
+        }
+        root.followed = root.progress;
+    }
+
+    init => {
+        root.since = animation-tick();
+        root.previous = root.mode;
+        root.followed = root.progress;
+        root.followed-since = animation-tick();
+        root.filled = root.mode == ReaderMode.reading ? root.progress : 1;
+    }
+    changed mode => { root.follow(); }
+    changed progress => { root.follow(); }
+    Timer {
+        interval: Theme.reader-hold;
+        running: root.leaving;
+        triggered => { root.left = false; }
+    }
+
+    border-radius: self.height / 2;
+    clip: true;
+    visible: root.mode == ReaderMode.reading || root.mode == ReaderMode.read || root.leaving;
+    opacity: root.strength;
+
+    Rectangle {
+        background: root.tone;
+        opacity: Theme.reader-track-opacity;
+    }
+    Rectangle {
+        x: 0;
+        width: parent.width * root.filled * (root.leaving ? root.strength : 1);
+        border-radius: self.height / 2;
+        background: root.tone;
+    }
+}
+
+// The pin of a reader, easier to hit than to see: pinned in full, not pinned faint.
 component PinToggle {
     in property <ReaderInfo> reader;
-    in property <color> tone;
 
-    width: Theme.reader-pin-icon;
-    height: Theme.reader-pin-icon;
+    width: Theme.reader-pin;
+    height: Theme.reader-pin;
     accessible-role: button;
     accessible-checkable: true;
     accessible-checked: root.reader.pinned;
@@ -61,247 +186,246 @@ component PinToggle {
     accessible-action-default => { Readers.toggle-pin(root.reader.index); }
     Image {
         source: root.reader.pinned ? Icons.pin : Icons.pin-off;
-        colorize: root.tone;
+        colorize: Theme.reader-detail;
         opacity: root.reader.pinned ? 1 : Theme.reader-pin-off-opacity;
         width: 100%;
         height: 100%;
     }
     TouchArea {
-        x: -Theme.reader-pin-hit;
-        y: -Theme.reader-pin-hit;
-        width: root.width + 2 * Theme.reader-pin-hit;
-        height: root.height + 2 * Theme.reader-pin-hit;
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        width: Theme.zone;
+        height: Theme.zone;
         mouse-cursor: pointer;
         clicked => { Readers.toggle-pin(root.reader.index); }
     }
 }
 
-// The two lines of a reader: its name and number with its pin, then what it does now.
-// One line each, ended by "…" if too long (encart-lecture.md § 11).
-component ReaderLines inherits VerticalLayout {
-    in property <ReaderInfo> reader;
-    in property <string> second;          // replaces the state word: a number read with a question
-    in property <color> second-color: Theme.header-text;
-
-    alignment: center;
-    spacing: Theme.reader-line-gap;
-    Text {
-        text: root.reader.name == "" ? "" : root.reader.name + " · " + root.reader.serial;
-        color: Theme.reader-detail;
-        font-size: Theme.text-help;
-        font-weight: Theme.weight-block-title;
-        overflow: elide;
-    }
-    // The pin at the end of the short line, so that the name and its number keep the width.
-    HorizontalLayout {
-        spacing: Theme.space-small;
-        Text {
-            horizontal-stretch: 1;
-            text: root.second != "" ? root.second : Readers.state-word(root.reader);
-            color: root.reader.mode == ReaderMode.unplugged ? Theme.reader-error : root.second != "" ? root.second-color : Theme.header-text;
-            font-size: Theme.text-label;
-            font-weight: Theme.weight-screen-title;
-            vertical-alignment: center;
-            overflow: elide;
-        }
-        if root.reader.name != "": VerticalLayout {
-            alignment: center;
-            PinToggle {
-                reader: root.reader;
-                tone: Theme.reader-detail;
-            }
-        }
-    }
+component Line inherits Text {
+    font-size: Theme.text-help;
+    font-weight: Theme.weight-block-title;
+    overflow: elide;
 }
 
-// The reader tile of a left panel (Robin, 11/11: the medium format, the same on every screen).
-// Under the two lines, one zone of fixed height: what to do, or the number read and its verdict,
-// or the buttons of a question; then the number goes up in place of the state word.
-// The tile never changes height (encart-lecture.md § 11).
+// The tile of a reader, in two zones of fixed height. At the top, the reader:
+// its number, its usage, what it does now and what to do. At the foot, the
+// card on it, or the last one, which fades once taken off. `compact`: one zone,
+// the number of the card at the right of what the reader does.
 export component ReaderTile inherits Rectangle {
-    callback primary-clicked();
-    callback secondary-clicked();
-
     in property <ReaderInfo> reader;
-    in property <bool> compact;          // the Direct, phones
-    in property <bool> with-result;      // the zone under the two lines
-    in property <bool> stations;         // reads stations, not cards: a thick orange outline (Robin, 11/11)
-    in property <ReaderState> state: ReaderState.waiting;
-    in property <string> message;        // waiting: what to do
-    in property <string> code;           // read, unknown: the number, in big
-    in property <string> identity;       // who or what it is
-    in property <string> verdict;        // in the state's color
-    in property <string> primary-label;  // a question to settle now: two buttons at most
-    in property <string> secondary-label;
+    in property <bool> compact;    // smaller: the Direct
+    in property <bool> stations;   // reads stations, not cards: orange, with a station in front
 
+    property <string> status: Readers.status(root.reader, root.stations);
+    property <string> message: Readers.message(root.reader, root.stations);
+
+    property <bool> absent: root.reader.mode == ReaderMode.none;
     property <bool> unplugged: root.reader.mode == ReaderMode.unplugged;
-    property <bool> has-buttons: root.primary-label != "" || root.secondary-label != "";
-    property <bool> shows-result: root.state != ReaderState.waiting;
-    property <color> accent: root.unplugged ? Theme.reader-error : Theme.reader-ring;
-    property <color> state-color: root.state == ReaderState.unknown ? Theme.reader-unknown : Theme.reader-ring;
-    // The state's outline wins over the stations' one.
-    property <bool> state-outline: root.unplugged || root.reader.mode == ReaderMode.reading || root.state == ReaderState.unknown;
-    property <string> summary: root.verdict != "" ? root.verdict : root.identity;
+    property <bool> missed: root.reader.state == ReadingState.missed;
+    property <bool> amber: root.missed || root.reader.state == ReadingState.unknown;
+    property <bool> insists: root.missed && root.reader.mode == ReaderMode.reading;
+    property <color> ink: root.absent ? Theme.reader-none-text : Theme.header-text;
+    property <length> bar-height: root.compact ? Theme.reader-compact-bar-height : Theme.reader-bar-height;
+    property <length> bar-margin: root.compact ? Theme.reader-padding-x : Theme.reader-zone-padding;
 
-    background: root.unplugged ? Theme.reader-error-background : Theme.header;
+    background: root.absent ? Theme.reader-none-background
+        : root.unplugged ? Theme.reader-error-background
+        : Theme.reader-background;
     border-radius: Theme.card-radius;
-    // Light: a clear shadow all around, no outline. Dark: the light green outline.
-    // A screen of stations: a thick orange outline, unless a state shows its own.
-    border-width: root.stations ? Theme.reader-stations-outline-width
-        : root.state-outline ? max(Theme.reader-outline-width, Theme.reader-state-outline-width)
-        : Theme.reader-outline-width;
-    border-color: root.unplugged ? Theme.reader-error
-        : root.reader.mode == ReaderMode.reading ? Theme.reader-ring
-        : root.state == ReaderState.unknown ? Theme.reader-unknown
-        : root.stations ? Theme.reader-stations-outline
-        : root.accent;
-    drop-shadow-blur: Theme.reader-shadow-blur;
+    drop-shadow-blur: root.absent ? 0px : Theme.reader-shadow-blur;
     drop-shadow-color: Theme.reader-shadow;
     accessible-role: groupbox;
     accessible-label: root.reader.name;
 
     VerticalLayout {
-        padding-left: root.compact ? Theme.reader-compact-padding-x : Theme.reader-padding;
-        padding-right: self.padding-left;
-        padding-top: root.compact ? Theme.reader-compact-padding-y : Theme.reader-padding-y;
-        padding-bottom: self.padding-top;
-        spacing: Theme.space;
         HorizontalLayout {
-            spacing: Theme.space;
-            // Not clipped: the waves leave the target.
+            padding-left: Theme.reader-padding-x;
+            padding-right: Theme.reader-padding-x;
+            padding-top: root.compact ? Theme.reader-compact-padding-y : Theme.reader-padding-y;
+            padding-bottom: root.compact ? Theme.reader-compact-bar-room : Theme.reader-padding-y;
+            spacing: Theme.reader-icon-gap;
+            // Not clipped: the wave leaves the target.
             VerticalLayout {
                 alignment: center;
-                ReaderRings {
-                    size: root.compact ? Theme.reader-line-icon : Theme.reader-icon;
-                    tone: root.accent;
-                    period: root.reader.mode == ReaderMode.reading ? Theme.reader-reading-period : Theme.reader-wave-period;
-                    still: root.reader.mode != ReaderMode.ready && root.reader.mode != ReaderMode.reading;
-                    crossed: root.unplugged;
+                ReaderTarget {
+                    mode: root.reader.mode;
+                    stations: root.stations;
+                    size: root.compact ? Theme.reader-compact-icon : Theme.reader-icon;
                 }
             }
-            ReaderLines {
+            VerticalLayout {
                 horizontal-stretch: 1;
-                reader: root.reader;
-                second: root.has-buttons && root.shows-result ? root.code + " · " + root.summary : "";
-                second-color: root.state-color;
+                // Room for the two lines, even without a reader to name.
+                min-height: root.compact ? Theme.reader-compact-lines-height : Theme.reader-icon;
+                alignment: center;
+                spacing: Theme.reader-line-gap;
+                if root.reader.name != "": HorizontalLayout {
+                    spacing: Theme.space-small;
+                    if root.reader.serial != "": Line {
+                        text: root.reader.serial;
+                        color: root.absent ? Theme.reader-none-text : Theme.reader-detail;
+                        font-weight: Theme.weight-screen-title;
+                        overflow: clip;
+                    }
+                    Line {
+                        horizontal-stretch: 1;
+                        text: root.reader.name;
+                        color: root.absent ? Theme.reader-none-text : Theme.reader-detail;
+                    }
+                }
+                HorizontalLayout {
+                    property <bool> with-message: !root.compact && root.message != "";
+                    property <bool> with-code: root.compact && bar.shows-card && !root.insists;
+
+                    spacing: Theme.space;
+                    Line {
+                        horizontal-stretch: parent.with-message ? 0 : 1;
+                        text: root.status;
+                        color: root.unplugged ? Theme.reader-error
+                            : root.insists ? Theme.reader-unknown
+                            : root.ink;
+                        font-size: root.compact ? Theme.text-label : Theme.text-block-title;
+                        font-weight: Theme.weight-screen-title;
+                        vertical-alignment: center;
+                    }
+                    if self.with-message: Line {
+                        horizontal-stretch: 1;
+                        text: root.message;
+                        color: root.absent ? Theme.reader-none-text : Theme.reader-detail;
+                        font-size: Theme.text-label;
+                        font-weight: Theme.weight-regular;
+                        vertical-alignment: center;
+                    }
+                    if self.with-code: Line {
+                        text: root.reader.code;
+                        color: root.amber ? Theme.reader-unknown : root.ink;
+                        font-size: Theme.text-label;
+                        font-weight: Theme.weight-screen-title;
+                        vertical-alignment: center;
+                        opacity: bar.strength;
+                    }
+                }
+            }
+            if !root.absent: VerticalLayout {
+                alignment: center;
+                PinToggle { reader: root.reader; }
             }
         }
-        if root.with-result: Rectangle {
+        if !root.compact: Rectangle {
             height: Theme.reader-zone-height;
-            if !root.shows-result && !root.has-buttons: Text {
-                width: parent.width;
-                height: parent.height;
-                text: root.message;
-                color: Theme.reader-detail;
-                font-size: Theme.text-label;
-                vertical-alignment: center;
-                overflow: elide;
-            }
-            if root.shows-result && !root.has-buttons: VerticalLayout {
+            border-bottom-left-radius: Theme.card-radius;
+            border-bottom-right-radius: Theme.card-radius;
+            background: root.absent ? Theme.reader-none-zone-background : Theme.reader-zone-background;
+            clip: true;
+
+            if bar.shows-card: VerticalLayout {
+                padding-left: Theme.reader-zone-padding;
+                padding-right: Theme.reader-zone-padding;
+                padding-bottom: Theme.reader-bar-room;
                 alignment: center;
-                Text {
-                    text: root.code;
-                    color: root.state == ReaderState.unknown ? Theme.reader-unknown : Theme.header-text;
-                    font-size: Theme.reader-code-small-size;
+                opacity: bar.strength;
+                Line {
+                    text: root.reader.code;
+                    color: root.amber ? Theme.reader-unknown : root.ink;
+                    font-size: root.missed ? Theme.text-block-title : Theme.reader-code;
                     font-weight: Theme.weight-screen-title;
-                    overflow: elide;
                 }
-                Text {
-                    text: root.summary;
-                    color: root.state-color;
-                    font-size: Theme.text-help;
-                    font-weight: Theme.weight-block-title;
-                    overflow: elide;
-                }
-            }
-            // A question: its buttons slide into the zone.
-            HorizontalLayout {
-                y: root.has-buttons ? (parent.height - Theme.zone) / 2 : parent.height;
-                animate y { duration: Theme.reader-shift-duration; }
-                opacity: root.has-buttons ? 1 : 0;
-                animate opacity { duration: Theme.reader-shift-duration; }
-                height: Theme.zone;
-                alignment: start;
-                spacing: Theme.space;
-                if root.primary-label != "": PrimaryButton {
-                    in-row: true;
-                    label: root.primary-label;
-                    clicked => { root.primary-clicked(); }
-                }
-                if root.secondary-label != "": SecondaryButton {
-                    label: root.secondary-label;
-                    clicked => { root.secondary-clicked(); }
+                HorizontalLayout {
+                    spacing: Theme.space-small;
+                    if root.reader.identity != "": Line {
+                        text: root.reader.identity;
+                        color: Theme.reader-detail;
+                    }
+                    if root.reader.verdict != "": Line {
+                        horizontal-stretch: 1;
+                        text: root.reader.verdict;
+                        color: root.amber ? Theme.reader-unknown : Theme.reader-ring;
+                    }
                 }
             }
         }
     }
+    bar := ReadingBar {
+        x: root.bar-margin;
+        y: parent.height - self.height - (root.compact ? Theme.reader-compact-bar-bottom : Theme.reader-bar-bottom);
+        width: parent.width - 2 * root.bar-margin;
+        height: root.bar-height;
+        mode: root.reader.mode;
+        progress: root.reader.progress;
+        state: root.reader.state;
+        stations: root.stations;
+    }
+    // Over the zone of the card, which is as wide as the tile.
+    Rectangle {
+        border-radius: Theme.card-radius;
+        border-width: root.unplugged ? Theme.reader-error-outline-width : Theme.reader-outline-width;
+        border-color: root.unplugged ? Theme.reader-error : Theme.reader-outline;
+    }
 }
 
-// The compact reader, in the Direct bar and on the home page. Its size never changes with what
-// the reader does by itself (charte-ui, rule 16): no word comes and goes after its name.
-// Reading: fast waves and a green bar that moves along its foot (encart-lecture.md: « barre
-// verte qui avance »). Unplugged: red, the target crossed out. The words go to screen readers;
-// in the drawer, the full tiles say them. `label`: another fixed text (the phone drawer).
+// A reader in a bar: the Direct, the home page. Only its name shows; what it
+// does is drawn, and told to screen readers by `status`. Its bar is the one of
+// the tile. Unplugged: red, crossed out.
 export component BarReader inherits Rectangle {
     in property <ReaderInfo> reader;
-    in property <string> label: root.reader.name;
-    in property <bool> show-pin: true;
-    in property <bool> raised;   // on the light green Direct: dark, with its shadow, like the tiles
+    in property <bool> stations;
+    // Keeps a room for the pin, shown when the reader is pinned.
+    in property <bool> with-pin: true;
 
+    property <bool> absent: root.reader.mode == ReaderMode.none;
     property <bool> unplugged: root.reader.mode == ReaderMode.unplugged;
-    property <bool> reading: root.reader.mode == ReaderMode.reading;
-    property <float> run: Math.mod(animation-tick() / 1ms, Theme.reader-bar-period / 1ms) / (Theme.reader-bar-period / 1ms);
 
-    height: Theme.reader-compact-icon + Theme.space;
-    border-radius: Theme.reader-compact-radius;
-    clip: true;
-    background: root.unplugged ? Theme.reader-error-background : root.raised ? Theme.reader-raised-pill : Theme.direct-pill;
-    drop-shadow-blur: root.raised ? Theme.reader-compact-shadow-blur : 0px;
-    drop-shadow-color: Theme.reader-shadow;
-    border-width: Theme.reader-outline-width;
-    border-color: root.unplugged ? Theme.reader-error : Theme.reader-ring;
+    height: Theme.bar-reader-height;
+    border-radius: Theme.bar-reader-radius;
+    background: root.absent ? Theme.reader-none-background
+        : root.unplugged ? Theme.reader-error-background
+        : Theme.bar-reader-background;
+    border-width: root.unplugged ? Theme.bar-reader-error-outline-width : 0px;
+    border-color: Theme.reader-error;
     accessible-role: text;
-    accessible-label: root.reader.name + " : " + Readers.state-word(root.reader);
+    accessible-label: root.reader.name;
+    accessible-description: Readers.status(root.reader, root.stations);
+
     HorizontalLayout {
-        padding-left: Theme.space-small;
-        padding-right: Theme.button-margin;
-        spacing: Theme.space-small;
+        padding-left: Theme.space;
+        padding-right: Theme.space;
+        padding-bottom: Theme.space;   // the room of the bar
+        spacing: Theme.button-icon-gap;
         VerticalLayout {
             alignment: center;
-            ReaderRings {
-                size: Theme.reader-compact-icon;
-                tone: root.unplugged ? Theme.reader-error : Theme.reader-ring;
-                period: root.reading ? Theme.reader-reading-period : Theme.reader-wave-period;
-                still: root.unplugged;
-                crossed: root.unplugged;
+            ReaderTarget {
+                mode: root.reader.mode;
+                stations: root.stations;
+                size: Theme.bar-reader-icon;
             }
         }
         Text {
             horizontal-stretch: 1;
-            text: root.label;
-            color: Theme.header-text;
+            text: root.reader.name;
+            color: root.absent ? Theme.reader-none-text : Theme.header-text;
             font-size: Theme.text-help;
             font-weight: Theme.weight-block-title;
             vertical-alignment: center;
         }
-        if root.show-pin && root.reader.pinned: VerticalLayout {
+        if root.with-pin: VerticalLayout {
             alignment: center;
             Image {
                 source: Icons.pin;
-                colorize: Theme.reader-detail;
-                width: Theme.reader-pin-icon;
-                height: Theme.reader-pin-icon;
-                accessible-role: image;
-                accessible-label: "Épinglé";
+                colorize: root.absent ? Theme.reader-none-text : Theme.reader-detail;
+                visible: root.reader.pinned;
+                width: Theme.reader-pin;
+                height: Theme.reader-pin;
             }
         }
     }
-    // Reading: the bar along its foot, inside the tile.
-    if root.reading: Rectangle {
-        x: 0;
-        y: parent.height - self.height;
-        width: parent.width * (Theme.reduced-motion ? 1 : root.run);
-        height: Theme.reader-bar-height;
-        background: Theme.reader-ring;
+    ReadingBar {
+        x: Theme.space;
+        y: parent.height - self.height - Theme.bar-reader-bar-bottom;
+        width: parent.width - 2 * self.x;
+        height: Theme.bar-reader-bar-height;
+        mode: root.reader.mode;
+        progress: root.reader.progress;
+        state: root.reader.state;
+        stations: root.stations;
     }
 }
