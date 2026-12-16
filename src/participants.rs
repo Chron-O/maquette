@@ -96,8 +96,8 @@ fn category_text(runner: &Runner) -> String {
 }
 
 // One course colour per passage, in passage order.
-fn tones(runner: &Runner) -> slint::ModelRc<i32> {
-    model(runner.runs.iter().map(|r| r.course as i32).collect())
+fn tones(event: &Event, runner: &Runner) -> slint::ModelRc<i32> {
+    model(runner.runs.iter().map(|r| event.courses[r.course].tone()).collect())
 }
 
 fn passage_label(run: &Run) -> Label {
@@ -414,7 +414,7 @@ impl ParticipantsState {
         );
         page.set_problems(model(problems.iter().map(|p| SharedString::from(p.0.as_str())).collect()));
 
-        let courses: Vec<(String, i32)> = event.courses.iter().enumerate().map(|(i, c)| (c.name.clone(), i as i32)).collect();
+        let courses: Vec<(String, i32)> = event.courses.iter().map(|c| (c.name.clone(), c.tone())).collect();
         let groups: [(&str, Vec<(String, i32)>); 4] = [
             ("État", STATES.iter().map(|s| (s.0.to_string(), -1)).collect()),
             ("Circuit", courses),
@@ -509,7 +509,7 @@ impl ParticipantsState {
                         club: runner.club.into(),
                         category: category_text(runner).into(),
                         category_short: runner.category.as_str().into(),
-                        tones: tones(runner),
+                        tones: tones(event, runner),
                         card: card_label(runner).into(),
                         no_card: runner.card.is_none(),
                         start: format_clock(runner.start).into(),
@@ -525,7 +525,7 @@ impl ParticipantsState {
         if let Some(runner) = selected {
             page.set_detail_name(runner.name().into());
             page.set_detail_category(category_text(runner).into());
-            page.set_detail_tones(tones(runner));
+            page.set_detail_tones(tones(event, runner));
             page.set_detail_club(runner.club.into());
             page.set_detail_card(card_label(runner).into());
             page.set_detail_start(format_clock(runner.start).into());
@@ -538,7 +538,7 @@ impl ParticipantsState {
                         let ordered = course.format == Format::Imposed;
                         Passage {
                             course: format!("{} · {}", course.name, plural(course.controls.len(), "poste")).into(),
-                            tone: run.course as i32,
+                            tone: course.tone(),
                             ordered,
                             stops: model(
                                 course

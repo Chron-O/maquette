@@ -313,7 +313,7 @@ impl StartsState {
                             category: runner.category.as_str().into(),
                             club: runner.club.into(),
                             course: course.map_or(SharedString::new(), |c| event.courses[c].name.as_str().into()),
-                            tone: course.map_or(-1, |c| c as i32),
+                            tone: course.map_or(-1, |c| event.courses[c].tone()),
                             origin: if group.by_hand.contains(&i) {
                                 "À la main".into()
                             } else {
@@ -446,6 +446,7 @@ impl StartsState {
                 .map(|(i, course)| StartCourse {
                     index: i as i32,
                     name: course.name.as_str().into(),
+                    tone: course.tone(),
                     detail: format!("S{} · {}", course.start_point, plural(entrants_of(i), "coureur")).into(),
                 })
                 .collect(),
@@ -481,7 +482,7 @@ impl StartsState {
                     StartSection {
                         index: i as i32,
                         name: course.name.as_str().into(),
-                        tone: i as i32,
+                        tone: course.tone(),
                         chips: model(vec!["Écart 2 min".into(), "Catégories mêlées".into(), "Ordre au hasard".into()]),
                         detail: format!("S{} · {} · {}", course.start_point, course.categories, plural(entrants, "coureur")).into(),
                         rows: model(lines),
@@ -548,7 +549,7 @@ impl StartsState {
                             SharedString::new()
                         },
                         name: course.name.as_str().into(),
-                        tone: i as i32,
+                        tone: course.tone(),
                         cells: model(cells),
                     }
                 })

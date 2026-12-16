@@ -297,9 +297,8 @@ impl StationsState {
             event
                 .courses
                 .iter()
-                .enumerate()
-                .filter(|(_, c)| c.controls.contains(&code))
-                .map(|(i, c)| CourseMark { letter: c.name.replace("Circuit ", "").chars().take(1).collect::<String>().into(), tone: i as i32 })
+                .filter(|c| c.controls.contains(&code))
+                .map(|c| CourseMark { letter: c.name.replace("Circuit ", "").chars().take(1).collect::<String>().into(), tone: c.tone() })
                 .collect()
         });
         StationRow {

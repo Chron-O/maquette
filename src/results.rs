@@ -49,7 +49,7 @@ fn rankings(event: &Event, by_course: bool) -> Vec<Ranking> {
             .enumerate()
             .map(|(course, c)| Ranking {
                 label: c.name.replace("Circuit ", ""),
-                tone: course as i32,
+                tone: c.tone(),
                 title: c.name.clone(),
                 entries: event
                     .runners
@@ -76,7 +76,7 @@ fn rankings(event: &Event, by_course: bool) -> Vec<Ranking> {
             let course = event.runners[entries[0].0].runs[entries[0].1].course;
             Ranking {
                 label: category.to_string(),
-                tone: course as i32,
+                tone: event.courses[course].tone(),
                 title: format!("{category} · {}", event.courses[course].name),
                 entries,
             }
